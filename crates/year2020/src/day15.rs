@@ -1,3 +1,4 @@
+use utils::hash::FastMap;
 use utils::prelude::*;
 
 /// Generating a sequence from previous occurrences.
@@ -6,9 +7,18 @@ pub struct Day15 {
     starting: Vec<u32>,
 }
 
+#[derive(Clone, Debug, Default)]
+#[repr(align(64))]
+struct Bucket {
+    entries: [u32; BUCKET_CAPACITY],
+}
+
 const DENSE_THRESHOLD: u32 = 65_536;
-const SPARSE_THRESHOLD: u32 = 16_777_216;
-const SPARSE_BUCKET_SHIFT: u32 = 16;
+const SPARSE_THRESHOLD: u32 = 1_048_576;
+const BUCKET_BITS: u32 = 18;
+const BUCKET_CAPACITY: usize = 16;
+const TURN_BITS: u32 = 25;
+const TURN_MASK: u32 = (1 << TURN_BITS) - 1;
 
 impl Day15 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
@@ -35,14 +45,16 @@ impl Day15 {
             return self.starting[TARGET as usize - 1];
         }
 
-        let dense_limit = TARGET.min(DENSE_THRESHOLD);
-        let mut dense = vec![0u32; dense_limit as usize];
-        let middle_limit = TARGET.min(SPARSE_THRESHOLD);
-        let mut middle = vec![0u32; middle_limit.saturating_sub(DENSE_THRESHOLD) as usize];
-        let sparse_buckets = TARGET
-            .saturating_sub(SPARSE_THRESHOLD)
-            .div_ceil(1 << SPARSE_BUCKET_SHIFT) as usize;
-        let mut sparse = vec![Vec::new(); sparse_buckets];
+        let sparse_buckets = if TARGET > SPARSE_THRESHOLD {
+            1 << BUCKET_BITS
+        } else {
+            0
+        };
+        let mut sparse = vec![Bucket::default(); sparse_buckets];
+        let mut sparse_lengths = vec![0u8; sparse_buckets];
+        let mut sparse_overflow = FastMap::new();
+
+        let mut dense = vec![0u32; TARGET.min(SPARSE_THRESHOLD) as usize];
         let mut seen = vec![0u64; TARGET.div_ceil(64) as usize];
 
         for (turn, &number) in self.starting[..self.starting.len() - 1].iter().enumerate() {
@@ -51,64 +63,96 @@ impl Day15 {
 
         let mut number = *self.starting.last().unwrap();
         let mut turn = self.starting.len() as u32;
+        let mut last_zero = self
+            .starting
+            .iter()
+            .rposition(|&n| n == 0)
+            .map_or(0, |i| i as u32 + 1);
+
         while turn < TARGET {
+            let seen_index = number as usize / 64;
+            let seen_bit = 1 << (number % 64);
+
+            // Using Option lets the previously seen branches jump to `number = turn - previous`
+            // without checking for zero again
             let previous = if number < DENSE_THRESHOLD {
-                std::mem::replace(&mut dense[number as usize], turn)
+                let previous = std::mem::replace(&mut dense[number as usize], turn);
+                (previous != 0).then_some(previous)
             } else if number < SPARSE_THRESHOLD {
                 // Track seen numbers in a bitset to reduce random timestamp reads
-                let base = number as usize / 64;
-                let mask = 1 << (number % 64);
-                if seen[base] & mask == 0 {
-                    seen[base] |= mask;
-                    middle[(number - DENSE_THRESHOLD) as usize] = turn;
-                    0
+                if seen[seen_index] & seen_bit == 0 {
+                    seen[seen_index] |= seen_bit;
+                    dense[number as usize] = turn;
+                    None
                 } else {
-                    std::mem::replace(&mut middle[(number - DENSE_THRESHOLD) as usize], turn)
+                    Some(std::mem::replace(&mut dense[number as usize], turn))
                 }
             } else {
                 // Store rarely repeated numbers sparsely to shrink the timestamp array
-                std::hint::cold_path();
-                let base = number as usize / 64;
-                let mask = 1 << (number % 64);
-                let bucket = ((number - SPARSE_THRESHOLD) >> SPARSE_BUCKET_SHIFT) as usize;
-                if seen[base] & mask == 0 {
-                    seen[base] |= mask;
-                    sparse[bucket].push((number, turn));
-                    0
+                let bucket = (number % (1 << BUCKET_BITS)) as usize;
+                let high_bits = number >> BUCKET_BITS;
+                let packed = (high_bits << TURN_BITS) | turn;
+
+                if seen[seen_index] & seen_bit == 0 {
+                    seen[seen_index] |= seen_bit;
+
+                    let len = &mut sparse_lengths[bucket];
+                    let index = usize::from(*len);
+                    if index < BUCKET_CAPACITY {
+                        sparse[bucket].entries[index] = packed;
+                        *len += 1;
+                    } else {
+                        std::hint::cold_path();
+                        sparse_overflow.insert(number, turn);
+                    }
+
+                    None
                 } else {
-                    let (_, v) = sparse[bucket]
-                        .iter_mut()
-                        .find(|&&mut (n, _)| n == number)
-                        .expect("expected previously seen number");
-                    std::mem::replace(v, turn)
+                    // Compare every entry so the loop can be vectorized
+                    // All sparse numbers have nonzero high_bits so empty entries can't match
+                    let mut matches = 0u32;
+                    for (i, &entry) in sparse[bucket].entries.iter().enumerate() {
+                        matches |= u32::from((entry >> TURN_BITS) == high_bits) << i;
+                    }
+
+                    let previous = if matches > 0 {
+                        let index = matches.trailing_zeros() as usize;
+                        std::mem::replace(&mut sparse[bucket].entries[index], packed) & TURN_MASK
+                    } else {
+                        std::hint::cold_path();
+                        sparse_overflow
+                            .insert(number, turn)
+                            .expect("expected previously seen number")
+                    };
+
+                    Some(previous)
                 }
             };
 
-            if previous == 0 {
-                turn += 1;
-
-                // Process the known zero inline to avoid another pass through the range checks
-                let previous = std::mem::replace(&mut dense[0], turn);
-                number = if previous == 0 {
-                    std::hint::cold_path();
-                    0
-                } else {
-                    turn - previous
-                };
+            if let Some(previous) = previous {
+                number = turn - previous;
                 turn += 1;
             } else {
-                number = turn - previous;
+                turn += 1;
+
+                if last_zero > 0 {
+                    number = turn - last_zero;
+                } else {
+                    std::hint::cold_path();
+                    turn += 1;
+                    number = 1;
+                }
+
+                last_zero = turn;
                 turn += 1;
             }
         }
 
         if turn == TARGET {
             number
-        } else if turn == TARGET + 1 {
-            // Target was the zero processed as part of the double turn
-            0
         } else {
-            panic!("Reached turn {turn} but target is {TARGET}");
+            // Target was a zero processed as part of the double turn
+            0
         }
     }
 }
