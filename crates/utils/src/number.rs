@@ -83,6 +83,8 @@ pub trait Integer:
     #[must_use]
     fn checked_mul(self, rhs: Self) -> Option<Self>;
     #[must_use]
+    fn count_ones(self) -> u32;
+    #[must_use]
     fn isolate_lowest_one(self) -> Self;
     #[must_use]
     fn lowest_one(self) -> Option<u32>;
@@ -105,6 +107,9 @@ pub trait UnsignedInteger:
 
     #[must_use]
     fn cast_signed(self) -> Self::Signed;
+
+    #[must_use]
+    fn is_power_of_two(self) -> bool;
 
     #[must_use]
     fn wrapping_add_signed(self, rhs: Self::Signed) -> Self;
@@ -168,6 +173,10 @@ macro_rules! number_impl {
                 self.checked_mul(rhs)
             }
             #[inline]
+            fn count_ones(self) -> u32 {
+                self.count_ones()
+            }
+            #[inline]
             fn isolate_lowest_one(self) -> Self {
                 self.isolate_lowest_one()
             }
@@ -199,6 +208,11 @@ macro_rules! number_impl {
             #[inline]
             fn cast_signed(self) -> Self::Signed {
                 self.cast_signed()
+            }
+
+            #[inline]
+            fn is_power_of_two(self) -> bool {
+                self.is_power_of_two()
             }
 
             #[inline]
@@ -261,6 +275,10 @@ macro_rules! number_impl {
             #[inline]
             fn checked_mul(self, rhs: Self) -> Option<Self> {
                 self.checked_mul(rhs)
+            }
+            #[inline]
+            fn count_ones(self) -> u32 {
+                self.count_ones()
             }
             #[inline]
             fn isolate_lowest_one(self) -> Self {

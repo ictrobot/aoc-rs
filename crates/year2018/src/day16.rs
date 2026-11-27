@@ -1,3 +1,4 @@
+use utils::bit::assign_unique;
 use utils::prelude::*;
 
 /// Inferring opcode operations from examples.
@@ -89,19 +90,14 @@ impl Day16 {
         }
 
         let mut ops = [Operation::Addi; 16];
-        for _ in 0..16 {
-            let opcode = op_masks
-                .iter()
-                .position(|&mask| mask.is_power_of_two())
-                .expect("no solution found: all remaining opcodes could be multiple operations");
-
-            let mask = op_masks[opcode];
-            ops[opcode] = Operation::from_discriminant(mask.trailing_zeros());
-
-            for m in &mut op_masks {
-                *m &= !mask;
-            }
-        }
+        let count = assign_unique(&mut op_masks, |opcode, op| {
+            ops[opcode] = Operation::from_discriminant(op);
+        });
+        assert_eq!(
+            count,
+            Some(16),
+            "no solution found: all remaining opcodes could be multiple operations"
+        );
 
         let mut registers = [0; 4];
         for &(opcode, [a, b, c]) in &self.instructions {

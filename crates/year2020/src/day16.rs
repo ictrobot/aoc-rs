@@ -1,3 +1,4 @@
+use utils::bit::assign_unique;
 use utils::prelude::*;
 
 /// Validating records and inferring column order.
@@ -127,26 +128,17 @@ impl Day16 {
         }
 
         let mut part2 = 1u64;
-        for _ in 0..rules.len() {
-            let Some(column) = candidates[..rules.len()]
-                .iter()
-                .position(|fields| fields.is_power_of_two())
-            else {
-                return Err(InputError::new(
-                    input,
-                    0,
-                    "expected unique field assignment",
-                ));
-            };
-
-            let field = candidates[column];
-            candidates[..rules.len()]
-                .iter_mut()
-                .for_each(|fields| *fields &= !field);
-
-            if field & departure_fields != 0 {
+        let count = assign_unique(&mut candidates[..rules.len()], |column, field| {
+            if (1 << field) & departure_fields != 0 {
                 part2 *= u64::from(your_ticket[column]);
             }
+        });
+        if count != Some(rules.len()) {
+            return Err(InputError::new(
+                input,
+                0,
+                "expected unique field assignment",
+            ));
         }
 
         Ok(Self { part1, part2 })

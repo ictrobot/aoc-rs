@@ -176,3 +176,58 @@ pub fn carry_save_adder<T: UnsignedInteger>(a: T, b: T, c: T) -> (T, T) {
     let carry_abc = carry_ab | (sum_ab & c);
     (sum_abc, carry_abc)
 }
+
+/// Finds the unique bit for each non-zero mask.
+///
+/// Repeatedly assigns each mask with one remaining bit to that bit. The provided function is called
+/// with each assigned mask's index and bit position. The masks array is overwritten in place.
+///
+/// Returns the number of assigned bits, or [`None`] if no unique assignment exists.
+///
+/// # Examples
+/// ```
+/// # use utils::bit::assign_unique;
+/// let mut assigned = [None; 4];
+/// let count = assign_unique::<u8>(&mut [0b011, 0b001, 0b111, 0b000], |i, bit| {
+///     assigned[i] = Some(bit);
+/// });
+/// assert_eq!(count, Some(3));
+/// assert_eq!(assigned, [Some(1), Some(0), Some(2), None]);
+///
+/// assert_eq!(assign_unique::<u8>(&mut [0b011, 0b011], |_, _| {}), None);
+/// assert_eq!(assign_unique::<u8>(&mut [0b001, 0b001, 0b010], |_, _| {}), None);
+/// ```
+#[inline]
+pub fn assign_unique<T: UnsignedInteger>(
+    masks: &mut [T],
+    mut f: impl FnMut(usize, u32),
+) -> Option<usize> {
+    let mut assigned = T::ZERO;
+
+    loop {
+        let previous = assigned;
+        let mut done = true;
+
+        for (index, mask) in masks.iter_mut().enumerate() {
+            if *mask == T::ZERO {
+                continue;
+            }
+
+            let remaining = *mask & !assigned;
+            if remaining.is_power_of_two() {
+                assigned |= remaining;
+                *mask = T::ZERO;
+                f(index, remaining.trailing_zeros());
+            } else {
+                done = false;
+            }
+        }
+
+        if done {
+            return Some(assigned.count_ones() as usize);
+        }
+        if assigned == previous {
+            return None;
+        }
+    }
+}

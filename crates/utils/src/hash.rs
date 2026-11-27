@@ -232,6 +232,7 @@ impl<T> FastCollectionBuilder for FastSet<T> {
 /// map[index] += 2;
 /// assert_eq!(map.try_insert("x"), Err(0));
 /// assert_eq!(map.try_insert_with("y", || 5), Ok(1));
+/// assert_eq!(map.key_of(1), Some(&"y"));
 /// assert_eq!(map.into_values().collect::<Vec<_>>(), [2, 5]);
 /// ```
 #[derive(Clone)]
@@ -329,14 +330,35 @@ impl<K: Hash + Eq, V> IndexedMap<K, V> {
 
     /// Returns the index of the provided key if it is present.
     #[inline]
+    #[must_use]
     pub fn index_of(&self, key: &K) -> Option<usize> {
         self.find(key).ok()
+    }
+
+    /// Returns the key with the provided index if it is present.
+    #[inline]
+    #[must_use]
+    pub fn key_of(&self, index: usize) -> Option<&K> {
+        self.entries.get(index).map(|(key, _)| key)
+    }
+
+    /// Returns an iterator over references to the values, ordered by index.
+    #[inline]
+    pub fn values(&self) -> impl Iterator<Item = &V> {
+        self.entries.iter().map(|(_, v)| v)
     }
 
     /// Returns an iterator over the values, ordered by index.
     #[inline]
     pub fn into_values(self) -> impl Iterator<Item = V> {
         self.entries.into_iter().map(|(_, v)| v)
+    }
+
+    /// Returns the keys and values as a [`Vec`], ordered by index.
+    #[inline]
+    #[must_use]
+    pub fn into_vec(self) -> Vec<(K, V)> {
+        self.entries
     }
 
     /// Returns the number of keys in the map.
