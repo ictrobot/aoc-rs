@@ -248,6 +248,20 @@ impl<T, const N: usize> DerefMut for ArrayVec<T, N> {
     }
 }
 
+impl<T: PartialEq, const N: usize> PartialEq<ArrayVec<T, N>> for &[T] {
+    #[inline]
+    fn eq(&self, other: &ArrayVec<T, N>) -> bool {
+        *self == other.as_slice()
+    }
+}
+
+impl<T: PartialEq, const N: usize> PartialEq<&[T]> for ArrayVec<T, N> {
+    #[inline]
+    fn eq(&self, other: &&[T]) -> bool {
+        self.as_slice() == *other
+    }
+}
+
 impl<'a, T, const N: usize> IntoIterator for &'a ArrayVec<T, N> {
     type Item = &'a T;
     type IntoIter = std::slice::Iter<'a, T>;
