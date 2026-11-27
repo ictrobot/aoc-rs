@@ -5,6 +5,16 @@ use utils::prelude::*;
 ///
 /// The key optimization is that player 1 always wins a subgame if they hold its highest card, as
 /// nothing beats it, so they can never run out of cards.
+///
+/// Additionally, player 1 can still win when player 2 has higher cards. After each round the
+/// winner's card is added to the end of their deck followed by the other card, so after the
+/// starting cards every other card drawn is a card that won its previous round. If one deck has an
+/// odd length and the other has an even length, cards that won their previous round are never drawn
+/// against each other. If there are also not enough cards for player 2's higher cards to start
+/// another subgame, they win every round they are drawn in, and player 1's highest card can only
+/// lose to them. Therefore, player 1 always wins a subgame if they still hold their highest card
+/// once it and each of player 2's higher cards have been drawn, as it will then never be drawn
+/// against any of them.
 #[derive(Clone, Debug)]
 pub struct Day22 {
     player1: Vec<u8>,
@@ -84,6 +94,11 @@ impl Day22 {
                 return (true, 0);
             }
             if round >= 16 && round.is_power_of_two() {
+                // Check again as player 1's highest card may now be drawn against different cards
+                if subgame && Self::player1_always_wins(player1, player2) {
+                    return (true, 0);
+                }
+
                 tortoise = [
                     ArrayVec::from_slice(player1).unwrap(),
                     ArrayVec::from_slice(player2).unwrap(),
@@ -94,7 +109,11 @@ impl Day22 {
             let (count1, count2) = (usize::from(card1), usize::from(card2));
             let player1_wins = if recursive && player1.len() > count1 && player2.len() > count2 {
                 let (sub1, sub2) = (&player1[1..=count1], &player2[1..=count2]);
-                sub1.iter().max() > sub2.iter().max() || Self::play(sub1, sub2, true, true).0
+                let holds_highest_card = sub1.iter().max() > sub2.iter().max();
+
+                holds_highest_card
+                    || Self::player1_always_wins(sub1, sub2)
+                    || Self::play(sub1, sub2, true, true).0
             } else {
                 card1 > card2
             };
@@ -114,6 +133,43 @@ impl Day22 {
 
             round += 1;
         }
+    }
+
+    fn player1_always_wins(player1: &[u8], player2: &[u8]) -> bool {
+        let cards = player1.len() + player2.len();
+        if cards.is_multiple_of(2) {
+            return false;
+        }
+
+        let (first_draw, &player1_highest) = player1
+            .iter()
+            .enumerate()
+            .max_by_key(|&(_, card)| card)
+            .unwrap();
+
+        if cards > usize::from(player1_highest) + 1 {
+            // There are enough cards for player 2's higher cards to start another subgame
+            return false;
+        }
+
+        let first_draw_higher = match player2.get(first_draw) {
+            Some(&card) => card > player1_highest,
+            // After the starting cards player 2 draws pairs of their winning card followed by the
+            // card they won from player 1. Only their winning cards could be higher than player 1's
+            // highest card
+            None => (first_draw - player2.len()).is_multiple_of(2),
+        };
+        if first_draw_higher {
+            return false;
+        }
+
+        // After player 1's starting cards their highest card could be drawn against every other
+        // card remaining in player 2's starting cards
+        player2
+            .iter()
+            .skip(player1.len())
+            .step_by(2)
+            .all(|&card| card < player1_highest)
     }
 }
 
