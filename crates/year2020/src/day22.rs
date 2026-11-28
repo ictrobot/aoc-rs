@@ -15,6 +15,9 @@ use utils::prelude::*;
 /// lose to them. Therefore, player 1 always wins a subgame if they still hold their highest card
 /// once it and each of player 2's higher cards have been drawn, as it will then never be drawn
 /// against any of them.
+///
+/// In puzzle inputs where player 1 starts with the 50, the first optimization is most useful, but
+/// when player 2 starts with the 50, the second is most useful.
 #[derive(Clone, Debug)]
 pub struct Day22 {
     player1: Vec<u8>,
