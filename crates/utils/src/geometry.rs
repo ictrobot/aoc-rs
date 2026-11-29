@@ -15,6 +15,8 @@ macro_rules! vec_impl {
 
         impl<T: Number> $s<T> {
             pub const ORIGIN: Self = Self{$($f: T::ZERO),+};
+            pub const MIN: Self = Self{$($f: T::MIN),+};
+            pub const MAX: Self = Self{$($f: T::MAX),+};
 
             #[inline]
             #[must_use]
