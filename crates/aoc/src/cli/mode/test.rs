@@ -29,6 +29,13 @@ pub fn main(args: &Arguments) -> Result<(), Box<dyn Error>> {
         None => test_case::get_years(&args.inputs_dir())?.ok_or("no year directories found")?,
     };
 
+    if args.extra_args.is_empty() {
+        test_case::check_saved_answers(
+            &args.inputs_dir(),
+            args.matching_puzzles().iter().map(|&(date, _)| date),
+        )?;
+    }
+
     manager::Manager::run(min_year, max_year, cmd_template, &args.inputs_dir())?;
 
     Ok(())

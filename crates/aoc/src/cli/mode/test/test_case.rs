@@ -1,11 +1,12 @@
 use crate::cli::mode::test::puzzle::Puzzle;
 use crate::cli::mode::test::thread::AutoJoinHandle;
+use std::error::Error;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel};
 use std::thread::Builder;
 use std::{fs, io};
-use utils::date::{Day, Year};
+use utils::date::{Date, Day, Year};
 
 // Using multiple threads to read inputs makes a big difference if the inputs aren't cached, i.e.
 // on the first run or after running `echo 3 | sudo tee /proc/sys/vm/drop_caches`.
@@ -174,12 +175,10 @@ pub fn read_test_cases(inputs_dir: &Path, year: Year, day: Day) -> io::Result<Ve
     //  ${input_dir}/year${year}/day${day}.txt
     //  ${input_dir}/year${year}/day${day}-part1.txt
     //  ${input_dir}/year${year}/day${day}-part2.txt
+    // Written by --save, checked for completeness by check_saved_answers
     let year_dir = inputs_dir.join(format!("year{year:#}"));
-    try_add_case(
-        year_dir.join(format!("day{day:#}.txt")),
-        year_dir.join(format!("day{day:#}-part1.txt")),
-        year_dir.join(format!("day{day:#}-part2.txt")),
-    )?;
+    let [saved_input, saved_part1, saved_part2] = saved_paths(&year_dir, day);
+    try_add_case(saved_input, saved_part1, saved_part2)?;
 
     // Handles:
     //  ${input_dir}/year${year}/day${day}/input.txt
@@ -222,6 +221,40 @@ pub fn read_test_cases(inputs_dir: &Path, year: Year, day: Day) -> io::Result<Ve
     }
 
     Ok(cases)
+}
+
+fn saved_paths(year_dir: &Path, day: Day) -> [PathBuf; 3] {
+    [
+        year_dir.join(format!("day{day:#}.txt")),
+        year_dir.join(format!("day{day:#}-part1.txt")),
+        year_dir.join(format!("day{day:#}-part2.txt")),
+    ]
+}
+
+pub fn check_saved_answers(
+    inputs_dir: &Path,
+    puzzles: impl IntoIterator<Item = Date>,
+) -> Result<(), Box<dyn Error>> {
+    for date in puzzles {
+        let year_dir = inputs_dir.join(format!("year{:#}", date.year()));
+        let [input_path, part1_path, part2_path] = saved_paths(&year_dir, date.day());
+        if !input_path.exists() {
+            continue;
+        }
+
+        for (part, path) in [(1, part1_path), (2, part2_path)] {
+            if part == 2 && date.day() == date.year().max_day() {
+                continue;
+            }
+
+            if !path.exists() {
+                return Err(
+                    format!("missing saved answers, run --save: {}", path.display()).into(),
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 fn read_file(path: &Path) -> io::Result<Option<String>> {

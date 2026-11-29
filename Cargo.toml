@@ -30,3 +30,7 @@ too_many_lines = "allow"
 
 [profile.release]
 debug = "limited"
+
+[profile.dev-opt]
+inherits = "dev"
+opt-level = 2

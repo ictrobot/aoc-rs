@@ -133,6 +133,9 @@ Options:
         provided year. A custom command template may be provided following a `--` argument to test
         another binary. Requires the 'test-runner' feature to be enabled.
 
+    --save
+        Run the solutions and save their answers in the inputs directory for `--test`.
+
     --multiversion/-m $version
         Override which implementation of multiversioned functions should be used.
         Supported versions: {multiversion_options:?}
@@ -161,6 +164,7 @@ Options:
             "threads" => self.option_threads(value),
             "inputs" => self.option_inputs(value),
             "stdin" => self.option_mode(value, mode::stdin::main),
+            "save" => self.option_mode(value, mode::save::main),
             #[cfg(feature = "test-runner")]
             "test" => self.option_mode(value, mode::test::main),
             _ => Err("unknown option".into()),

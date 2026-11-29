@@ -58,10 +58,14 @@ pre-commit:
       env:
         CARGO_BUILD_WARNINGS: deny
     test:
-      run: cargo nextest run --all
+      run: cargo nextest run --all --cargo-profile dev-opt
     doctest:
-      run: cargo test --doc --all
+      run: cargo test --doc --all --profile dev-opt
     docs:
       run: cargo doc --document-private-items
       env:
         CARGO_BUILD_WARNINGS: deny
+    run_test:
+      only:
+        - run: test -d inputs
+      run: cargo run --profile dev-opt -- --test
