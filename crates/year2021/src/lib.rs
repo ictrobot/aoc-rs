@@ -9,4 +9,5 @@
 utils::year!(2021 => year2021, ${
     1 => day01::Day01,
     2 => day02::Day02,
+    3 => day03::Day03,
 });
