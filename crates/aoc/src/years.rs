@@ -35,6 +35,10 @@ pub mod year2019 {
 pub mod year2020 {
     pub use ::utils::puzzles_noop as puzzles;
 }
+#[cfg(not(feature = "year2021"))]
+pub mod year2021 {
+    pub use ::utils::puzzles_noop as puzzles;
+}
 #[cfg(not(feature = "year2024"))]
 pub mod year2024 {
     pub use ::utils::puzzles_noop as puzzles;
@@ -55,6 +59,8 @@ pub use ::year2018;
 pub use ::year2019;
 #[cfg(feature = "year2020")]
 pub use ::year2020;
+#[cfg(feature = "year2021")]
+pub use ::year2021;
 #[cfg(feature = "year2024")]
 pub use ::year2024;
 #[cfg(feature = "year2025")]
@@ -131,6 +137,7 @@ macro_rules! all_puzzles {
                 $crate::year2018::puzzles,
                 $crate::year2019::puzzles,
                 $crate::year2020::puzzles,
+                $crate::year2021::puzzles,
                 $crate::year2024::puzzles,
                 $crate::year2025::puzzles,
 
