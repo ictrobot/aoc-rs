@@ -46,5 +46,13 @@ pub fn main(args: impl Iterator<Item = String>) -> Result<(), Box<dyn Error>> {
 
     println!("{ANSI_LINE_START}{ANSI_CLEAR_LINE}{date} is released!");
 
-    super::input::download(date)
+    // Retry once in case the local time is slightly ahead
+    if let Err(err) = super::input::download(date) {
+        eprintln!("download failed: {err}");
+        eprintln!("retrying in 3 seconds");
+        sleep(Duration::from_secs(3));
+        super::input::download(date)?;
+    }
+
+    Ok(())
 }
