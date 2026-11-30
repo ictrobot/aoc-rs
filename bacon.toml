@@ -1,0 +1,43 @@
+[jobs.day]
+command = [
+    "sh", "-c",
+    '''
+    case "$1,$2" in
+        [0-9][0-9][0-9][0-9],[0-9] | [0-9][0-9][0-9][0-9],[0-9][0-9]) ;;
+        *) echo "usage: bacon day -- <year> <day>" >&2; exit 2 ;;
+    esac
+    exec cargo run -p aoc --profile dev-opt --no-default-features --features "year$1" -- "$@"
+    ''',
+    "day",
+]
+need_stdout = true
+allow_warnings = true
+background = false
+show_command_error_code = true
+scroll_anchor = "auto"
+on_change_strategy = "kill_then_restart"
+watch = ["inputs"]
+# inputs is gitignored
+ignore = ["!inputs"]
+
+[jobs.day-test]
+command = [
+    "sh", "-c",
+    '''
+    case "$1,$2" in
+        [0-9][0-9][0-9][0-9],[0-9] | [0-9][0-9][0-9][0-9],[0-9][0-9]) ;;
+        *) echo "usage: bacon day-test -- <year> <day>" >&2; exit 2 ;;
+    esac
+    exec cargo nextest run -p "year$1" --cargo-profile dev-opt --hide-progress-bar --failure-output final \
+        "$(printf 'day%02d::' "${2#0}")"
+    ''',
+    "day-test",
+]
+need_stdout = true
+analyzer = "nextest"
+allow_warnings = true
+background = false
+on_change_strategy = "kill_then_restart"
+watch = ["examples"]
+# SIGKILL leaves tests running in the background
+kill = ["kill", "-s", "TERM"]
