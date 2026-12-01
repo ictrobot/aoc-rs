@@ -16,6 +16,7 @@ dependencies = [
  "year2021",
  "year2024",
  "year2025",
+ "year2026",
 ]
 
 [[package]]
@@ -95,6 +96,13 @@ dependencies = [
 
 [[package]]
 name = "year2025"
+version = "0.0.0"
+dependencies = [
+ "utils",
+]
+
+[[package]]
+name = "year2026"
 version = "0.0.0"
 dependencies = [
  "utils",

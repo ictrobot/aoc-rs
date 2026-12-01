@@ -47,6 +47,10 @@ pub mod year2024 {
 pub mod year2025 {
     pub use ::utils::puzzles_noop as puzzles;
 }
+#[cfg(not(feature = "year2026"))]
+pub mod year2026 {
+    pub use ::utils::puzzles_noop as puzzles;
+}
 #[cfg(feature = "year2015")]
 pub use ::year2015;
 #[cfg(feature = "year2016")]
@@ -65,6 +69,8 @@ pub use ::year2021;
 pub use ::year2024;
 #[cfg(feature = "year2025")]
 pub use ::year2025;
+#[cfg(feature = "year2026")]
+pub use ::year2026;
 
 /// Macro which invokes a callback macro with a list of all implemented puzzle solutions.
 ///
@@ -140,6 +146,7 @@ macro_rules! all_puzzles {
                 $crate::year2021::puzzles,
                 $crate::year2024::puzzles,
                 $crate::year2025::puzzles,
+                $crate::year2026::puzzles,
 
                 $callback
             ]
