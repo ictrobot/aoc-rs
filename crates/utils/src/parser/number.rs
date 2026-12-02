@@ -261,6 +261,9 @@ impl<U: UnsignedInteger, const MIN: u128, const MAX: u128> DigitsRange<U, MIN, M
     // Ensure too large check is omitted when MAX is the largest MAX_DIGITS number.
     // n < MIN is already skipped when MIN = 0.
     const CHECK_MAX: bool = MAX.saturating_add(1).ilog10() == (MAX | 1).ilog10();
+
+    // digits_near_end returns n < 10^(MAX_DIGITS - 1) <= NEAR_END_MASK + 1 < 10^MAX_DIGITS
+    const NEAR_END_MASK: u128 = 10u128.pow((MAX | 1).ilog10()).next_power_of_two() - 1;
 }
 impl<'i, U: UnsignedInteger, const MIN: u128, const MAX: u128> Leaf<'i>
     for DigitsRange<U, MIN, MAX>
@@ -296,6 +299,11 @@ impl<'i, U: UnsignedInteger, const MIN: u128, const MAX: u128> Leaf<'i>
                 n = n * U::from(10) + d;
             }
             (n, rem)
+        } else if !Self::CHECK_MAX {
+            // LLVM can't tell that digits_near_end returns at most MAX, unlike the inline path
+            // above, so mask it here in the cold path to avoid extra bounds checks in 2026 day 1
+            let (n, rem) = digits_near_end::<U>(input, Self::MIN_DIGITS)?;
+            (n & Self::NEAR_END_MASK.try_into().unwrap(), rem)
         } else {
             digits_near_end(input, Self::MIN_DIGITS)?
         };
