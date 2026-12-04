@@ -25,9 +25,9 @@ impl Day04 {
         .repeat_fold(
             parser::noop(),
             1,
-            (0, Vec::new()),
+            (0, Vec::with_capacity(input.len())),
             |(mut part1, mut masks), line| {
-                part1 += Self::fewest_instructions(&line, &mut [0xFF; MAX_LENGTH]);
+                part1 += Self::fewest_instructions::<1>(&line, &mut [0; MAX_LENGTH]);
                 masks.extend_from_slice(&line);
                 (part1, masks)
             },
@@ -44,22 +44,44 @@ impl Day04 {
 
     #[must_use]
     pub fn part2(&self) -> u32 {
-        Self::fewest_instructions(&self.masks, &mut vec![0xFF; self.masks.len()])
+        Self::fewest_instructions::<64>(&self.masks, &mut vec![0; self.masks.len()])
     }
 
-    fn fewest_instructions(masks: &[u8], candidates: &mut [u8]) -> u32 {
+    fn fewest_instructions<const CHUNK: usize>(masks: &[u8], possible: &mut [u8]) -> u32 {
         'length: for len in 1..masks.len() {
-            candidates[..len].fill(0xFF);
-            for chunk in masks.chunks(len) {
+            let (first, rest) = masks.split_at(len);
+            let (second, rest) = rest.split_at(len.min(rest.len()));
+
+            // Check valid every CHUNK so the inner loop can be vectorized and still stop early
+            for ((possible, first), second) in possible
+                .chunks_mut(CHUNK)
+                .zip(first.chunks(CHUNK))
+                .zip(second.chunks(CHUNK))
+            {
                 let mut valid = true;
-                for (candidate, &mask) in candidates.iter_mut().zip(chunk) {
-                    *candidate &= mask;
-                    valid &= *candidate != 0;
+                for ((p, &a), &b) in possible.iter_mut().zip(first).zip(second) {
+                    // Use = instead of &= to reset possible without a separate pass
+                    *p = a & b;
+                    valid &= *p != 0;
                 }
                 if !valid {
                     continue 'length;
                 }
             }
+
+            for rest in rest.chunks(len) {
+                for (possible, chunk) in possible.chunks_mut(CHUNK).zip(rest.chunks(CHUNK)) {
+                    let mut valid = true;
+                    for (p, &a) in possible.iter_mut().zip(chunk) {
+                        *p &= a;
+                        valid &= *p != 0;
+                    }
+                    if !valid {
+                        continue 'length;
+                    }
+                }
+            }
+
             return len as u32;
         }
         masks.len() as u32
