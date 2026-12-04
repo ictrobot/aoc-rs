@@ -1,12 +1,26 @@
+# bacon day -- 2015 4
+#   cargo run -p aoc --no-default-features --features year2015 --profile=dev-opt -- 2015 4
+# bacon day -- 2015 4 --release
+#   cargo run -p aoc --no-default-features --features year2015 --release -- 2015 4
+# bacon day -- 2015 4 -- --threads 1
+#   cargo run -p aoc --no-default-features --features year2015 --profile=dev-opt -- --threads 1 2015 4
+# bacon day -- 2015 4 --release --features unsafe -- -m avx2
+#   cargo run -p aoc --no-default-features --features year2015 --release --features unsafe -- -m avx2 2015 4
 [jobs.day]
 command = [
     "sh", "-c",
     '''
-    case "$1,$2" in
+    year=$1
+    day=$2
+    case "$year,$day" in
         [0-9][0-9][0-9][0-9],[0-9] | [0-9][0-9][0-9][0-9],[0-9][0-9]) ;;
-        *) echo "usage: bacon day -- <year> <day>" >&2; exit 2 ;;
+        *) echo "usage: bacon day -- <year> <day> [cargo options...] [-- aoc options...]" >&2; exit 2 ;;
     esac
-    exec cargo run -p aoc --profile dev-opt --no-default-features --features "year$1" -- "$@"
+    shift 2
+    for arg; do [ "$arg" = -- ] && break; done
+    [ "$arg" = -- ] || set -- "$@" --
+    [ "$1" = -- ] && set -- --profile=dev-opt "$@"
+    exec cargo run -p aoc --no-default-features --features "year$year" "$@" "$year" "$day"
     ''',
     "day",
 ]
