@@ -30,6 +30,13 @@ too_many_lines = "allow"
 
 [profile.release]
 debug = "limited"
+# Compile year crates, which build in parallel, as single units for better inlining
+codegen-units = 1
+
+[profile.release.package]
+aoc.codegen-units = 16
+utils.codegen-units = 16
+xtask.codegen-units = 16
 
 [profile.dev-opt]
 inherits = "dev"
