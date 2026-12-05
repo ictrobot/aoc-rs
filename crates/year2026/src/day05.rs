@@ -70,13 +70,13 @@ impl Day05 {
             for &button in &self.buttons {
                 let len = button.press(&queue, &mut pressed, limit);
 
-                // Setting bits from each quarter at once is ~20% faster, as adjacent values are
-                // often in the same u64. The extra values between len and quarter * 4 are all 0 or
-                // previous results, which are already set.
-                let quarter = len.div_ceil(4);
-                let [a, b, c, d] = array::from_fn(|i| &pressed[i * quarter..(i + 1) * quarter]);
-                for (((&a, &b), &c), &d) in a.iter().zip(b).zip(c).zip(d) {
-                    for v in [a, b, c, d] {
+                // Setting bits from 8 chunks at once is ~35% faster, as adjacent values are often
+                // in the same u64. The extra values between len and size * 8 are all 0 or previous
+                // results, which are already set.
+                let size = len.div_ceil(8);
+                let chunks: [&[u16]; 8] = array::from_fn(|n| &pressed[n * size..(n + 1) * size]);
+                for i in 0..size {
+                    for v in chunks.map(|chunk| chunk[i]) {
                         pressed_mask[usize::from(v / 64)] |= 1 << (v % 64);
                     }
                 }
