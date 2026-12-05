@@ -1,3 +1,4 @@
+use std::array;
 use std::num::NonZeroU32;
 use utils::bit::BitIterator;
 use utils::prelude::*;
@@ -57,7 +58,7 @@ impl Day05 {
         queue.push(0);
 
         let mut pressed_mask = seen;
-        let mut pressed = Vec::with_capacity(limit as usize);
+        let mut pressed = vec![0; limit as usize];
 
         let mut sum = 0;
         for _ in 0..max_presses {
@@ -66,9 +67,17 @@ impl Day05 {
             }
 
             for &button in &self.buttons {
-                button.press(&queue, &mut pressed, limit);
-                for &value in &pressed {
-                    pressed_mask[usize::from(value / 64)] |= 1 << (value % 64);
+                let len = button.press(&queue, &mut pressed, limit);
+
+                // Setting bits from each quarter at once is ~20% faster, as adjacent values are
+                // often in the same u64. The extra values between len and quarter * 4 are all 0 or
+                // previous results, which are already set.
+                let quarter = len.div_ceil(4);
+                let [a, b, c, d] = array::from_fn(|i| &pressed[i * quarter..(i + 1) * quarter]);
+                for (((&a, &b), &c), &d) in a.iter().zip(b).zip(c).zip(d) {
+                    for v in [a, b, c, d] {
+                        pressed_mask[usize::from(v / 64)] |= 1 << (v % 64);
+                    }
                 }
             }
 
@@ -93,14 +102,15 @@ impl Day05 {
 }
 
 impl Button {
-    fn press(self, values: &[u16], pressed: &mut Vec<u16>, limit: u32) {
+    #[inline]
+    fn press(self, values: &[u16], pressed: &mut [u16], limit: u32) -> usize {
         match self {
             Self::Append(a) => Self::map(values, pressed, limit, |v| v * 10 + a),
             Self::Multiply(a) => Self::map(values, pressed, limit, |v| v * a),
             Self::Divide(a) => {
                 // For v < 10,000 and a <= 9, (v * reciprocal) >> 16 = v / a
                 let reciprocal = (1u32 << 16).div_ceil(a.get());
-                Self::map(values, pressed, limit, |v| (v * reciprocal) >> 16);
+                Self::map(values, pressed, limit, |v| (v * reciprocal) >> 16)
             }
             Self::Replace(a, b) => Self::map(values, pressed, limit, |v| {
                 let mut pows = 0;
@@ -127,10 +137,12 @@ impl Button {
     }
 
     #[inline]
-    fn map(values: &[u16], pressed: &mut Vec<u16>, limit: u32, f: impl Fn(u32) -> u32) {
+    fn map(values: &[u16], pressed: &mut [u16], limit: u32, f: impl Fn(u32) -> u32) -> usize {
         let len = values.partition_point(|&v| f(u32::from(v)) < limit);
-        pressed.clear();
-        pressed.extend(values[..len].iter().map(|&v| f(u32::from(v)) as u16));
+        for (p, &v) in pressed[..len].iter_mut().zip(values) {
+            *p = f(u32::from(v)) as u16;
+        }
+        len
     }
 }
 
