@@ -1,5 +1,5 @@
 use std::array;
-use std::num::NonZeroU32;
+use std::num::NonZeroU16;
 use utils::bit::BitIterator;
 use utils::prelude::*;
 
@@ -11,21 +11,21 @@ pub struct Day05 {
 
 #[derive(Clone, Copy, Debug)]
 enum Button {
-    Append(u32),
-    Multiply(u32),
-    Divide(NonZeroU32),
-    Replace(u32, u32),
+    Append(u16),
+    Multiply(u16),
+    Divide(NonZeroU16),
+    Replace(u16, u16),
     Octal,
     Backspace,
 }
 
 impl Day05 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
-        let digit = parser::digit().map(u32::from);
+        let digit = parser::digit().map(u16::from);
         let label = parser::parse_tree!(
             (b'*', a @ digit) => Button::Multiply(a),
             (b'/', a @ parser::byte_range(b'1'..=b'9')) => {
-                Button::Divide(NonZeroU32::new(u32::from(a - b'0')).unwrap())
+                Button::Divide(NonZeroU16::new(u16::from(a - b'0')).unwrap())
             },
             ("oct") => Button::Octal,
             ("bksp") => Button::Backspace,
@@ -51,14 +51,15 @@ impl Day05 {
         self.sum_reachable(10_000, usize::MAX)
     }
 
-    fn sum_reachable(&self, limit: u32, max_presses: usize) -> u32 {
+    fn sum_reachable(&self, limit: u16, max_presses: usize) -> u32 {
+        let words = usize::from(limit.div_ceil(64));
         let mut seen = [0u64; u16::MAX.div_ceil(64) as usize];
         seen[0] = 1;
-        let mut queue = Vec::with_capacity(limit as usize);
+        let mut queue = Vec::with_capacity(usize::from(limit));
         queue.push(0);
 
         let mut pressed_mask = seen;
-        let mut pressed = vec![0; limit as usize];
+        let mut pressed = vec![0; usize::from(limit)];
 
         let mut sum = 0;
         for _ in 0..max_presses {
@@ -83,10 +84,9 @@ impl Day05 {
 
             queue.clear();
 
-            for (i, (seen, &pressed_mask)) in seen
+            for (i, (seen, &pressed_mask)) in seen[..words]
                 .iter_mut()
-                .zip(&pressed_mask)
-                .take(limit.div_ceil(64) as usize)
+                .zip(&pressed_mask[..words])
                 .enumerate()
             {
                 for (bit, _) in BitIterator::ones(pressed_mask & !*seen) {
@@ -103,26 +103,44 @@ impl Day05 {
 
 impl Button {
     #[inline]
-    fn press(self, values: &[u16], pressed: &mut [u16], limit: u32) -> usize {
+    fn press(self, values: &[u16], pressed: &mut [u16], limit: u16) -> usize {
         match self {
-            Self::Append(a) => Self::map(values, pressed, limit, |v| v * 10 + a),
-            Self::Multiply(a) => Self::map(values, pressed, limit, |v| v * a),
+            Self::Append(a) => Self::map(values, pressed, limit / 10, |v| v * 10 + a),
+            Self::Multiply(a) => Self::map(values, pressed, limit.div_ceil(a.max(1)), |v| v * a),
+            Self::Divide(a) if a.get() == 1 => Self::map(values, pressed, limit, |v| v),
             Self::Divide(a) => {
-                // For v < 10,000 and a <= 9, (v * reciprocal) >> 16 = v / a
-                let reciprocal = (1u32 << 16).div_ceil(a.get());
-                Self::map(values, pressed, limit, |v| (v * reciprocal) >> 16)
+                // For v < 10,000 and 2 <= a <= 9, (v * reciprocal) >> 16 = v / a
+                let reciprocal = (u16::MAX / a) + 1;
+                Self::map(values, pressed, limit, |v| {
+                    ((u32::from(v) * u32::from(reciprocal)) >> 16) as u16
+                })
             }
-            Self::Replace(a, b) => Self::map(values, pressed, limit, |v| {
+            Self::Replace(0, b) => Self::map(values, pressed, limit, |v| {
+                let mut rest = v;
                 let mut pows = 0;
-                for pow in [1, 10, 100, 1000] {
-                    // Skip leading zeros, using v | 1 so 0 still has 1 digit
-                    if v / pow % 10 == a && (v | 1) >= pow {
+                for pow in [1, 10, 100] {
+                    if rest % 10 == 0 && (pow == 1 || rest != 0) {
                         pows += pow;
                     }
+                    rest /= 10;
+                }
+                v + b * pows
+            }),
+            Self::Replace(a, b) => Self::map(values, pressed, limit, |v| {
+                let mut rest = v;
+                let mut pows = 0;
+                for pow in [1, 10, 100] {
+                    if rest % 10 == a {
+                        pows += pow;
+                    }
+                    rest /= 10;
+                }
+                if rest == a {
+                    pows += 1000;
                 }
                 v + b * pows - a * pows
             }),
-            Self::Octal => Self::map(values, pressed, limit, |mut v| {
+            Self::Octal => Self::map(values, pressed, 8u16.pow(limit.ilog10()), |mut v| {
                 let mut result = 0;
                 let mut pow = 1;
                 for _ in 0..4 {
@@ -137,10 +155,14 @@ impl Button {
     }
 
     #[inline]
-    fn map(values: &[u16], pressed: &mut [u16], limit: u32, f: impl Fn(u32) -> u32) -> usize {
-        let len = values.partition_point(|&v| f(u32::from(v)) < limit);
+    fn map(values: &[u16], pressed: &mut [u16], end: u16, f: impl Fn(u16) -> u16) -> usize {
+        let len = if values.last().is_some_and(|&v| v >= end) {
+            values.partition_point(|&v| v < end)
+        } else {
+            values.len()
+        };
         for (p, &v) in pressed[..len].iter_mut().zip(values) {
-            *p = f(u32::from(v)) as u16;
+            *p = f(v);
         }
         len
     }
