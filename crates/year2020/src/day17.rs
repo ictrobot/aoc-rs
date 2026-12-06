@@ -1,4 +1,4 @@
-use utils::bit::carry_save_adder;
+use utils::bit::{carry_save_adder, pack_bitmask};
 use utils::grid;
 use utils::prelude::*;
 
@@ -52,10 +52,7 @@ impl Day17 {
                     ));
                 }
 
-                let bits = row_bytes
-                    .iter()
-                    .rfold(0u32, |bits, &b| (bits << 1) | u32::from(b == b'#'));
-                initial.push(bits << CYCLES);
+                initial.push(u32::from_le_bytes(pack_bitmask(row_bytes, b".#")) << CYCLES);
                 Ok(())
             },
         )?;

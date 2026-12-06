@@ -1,4 +1,4 @@
-use utils::bit::bitwise_count8;
+use utils::bit::{bitwise_count8, pack_bitmask};
 use utils::grid;
 use utils::prelude::*;
 
@@ -28,10 +28,7 @@ impl Day11 {
                     ));
                 }
 
-                let bits = row_bytes
-                    .iter()
-                    .rfold(0u128, |acc, &b| (acc << 1) | u128::from(b == b'L'));
-                seats.push(bits << 1);
+                seats.push(u128::from_le_bytes(pack_bitmask(row_bytes, b".L")) << 1);
 
                 Ok(())
             },

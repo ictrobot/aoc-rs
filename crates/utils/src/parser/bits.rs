@@ -1,3 +1,4 @@
+use crate::bit::pack_chunk;
 use crate::number::UnsignedInteger;
 use crate::parser::{Leaf, LeafResult, ParseError};
 use std::marker::PhantomData;
@@ -18,7 +19,7 @@ impl<'i, U: UnsignedInteger> Leaf<'i> for BitmaskParser<U> {
         // Bits are inserted at the top so every shift is constant
         while len + 8 <= U::BITS
             && let Some(&chunk) = input[len as usize..].first_chunk()
-            && let Some(packed) = pack(chunk, zero, one)
+            && let (packed, true) = pack_chunk(chunk, zero, one)
         {
             // Shift twice as u8 can't be shifted by 8 at once
             value = (value >> 4 >> 4) | (U::from(packed) << (U::BITS - 8));
@@ -43,22 +44,6 @@ impl<'i, U: UnsignedInteger> Leaf<'i> for BitmaskParser<U> {
 
         Ok(((value >> (U::BITS - len), len), &input[len as usize..]))
     }
-}
-
-#[inline]
-fn pack(chunk: [u8; 8], zero: u8, one: u8) -> Option<u8> {
-    const LOW_BITS: u64 = 0x0101_0101_0101_0101;
-    let xor = zero ^ one;
-
-    // XORing with `zero` turns valid bytes into either 0 or `zero ^ one`
-    let difference = u64::from_le_bytes(chunk) ^ (u64::from(zero) * LOW_BITS);
-    let ones = (difference >> xor.trailing_zeros()) & LOW_BITS;
-    if difference != ones * u64::from(xor) {
-        return None;
-    }
-
-    // Multiply the low bits of each byte into a single u8
-    Some((ones.wrapping_mul(0x0102_0408_1020_4080) >> 56) as u8)
 }
 
 /// [`Leaf`] parser for strings made of two different bytes, packed into a bitmask.
@@ -128,7 +113,10 @@ fn pack_exact<const N: usize, U: UnsignedInteger>(bytes: &[u8; N], zero: u8, one
     for (i, chunk) in bytes.chunks(8).enumerate() {
         let mut padded = [zero; 8];
         padded[..chunk.len()].copy_from_slice(chunk);
-        value |= U::from(pack(padded, zero, one)?) << (i * 8) as u32;
+        let (packed, true) = pack_chunk(padded, zero, one) else {
+            return None;
+        };
+        value |= U::from(packed) << (i * 8) as u32;
     }
     Some(value)
 }

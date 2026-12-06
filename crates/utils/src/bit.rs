@@ -231,3 +231,54 @@ pub fn assign_unique<T: UnsignedInteger>(
         }
     }
 }
+
+/// Packs a string made of two different bytes into a bitmask.
+///
+/// Bytes in the input matching the first provided byte are mapped to 0 bits, and bytes matching the
+/// second provided byte are mapped to 1 bits. The input must not contain any other bytes.
+///
+/// The first input byte is put in the least significant bit of the first output byte.
+///
+/// # Panics
+///
+/// This function panics if the string is longer than 8 * N.
+///
+/// # Examples
+/// ```
+/// # use utils::bit::pack_bitmask;
+/// assert_eq!(pack_bitmask::<2>(b"#.###.....#", b".#"), [0b0001_1101, 0b100]);
+/// assert_eq!(u32::from_le_bytes(pack_bitmask(b"#.##", b".#")), 0b1101);
+/// ```
+#[inline]
+#[must_use]
+pub fn pack_bitmask<const N: usize>(bytes: &[u8], &[zero, one]: &[u8; 2]) -> [u8; N] {
+    assert!(bytes.len() <= 8 * N, "expected at most {} bytes", 8 * N);
+    debug_assert!(bytes.iter().all(|&b| b == zero || b == one));
+
+    let mut bitmask = [0; N];
+    let (chunks, rest) = bytes.as_chunks::<8>();
+    for (bits, chunk) in bitmask.iter_mut().zip(chunks) {
+        (*bits, _) = pack_chunk(*chunk, zero, one);
+    }
+    if let Some(bits) = bitmask.get_mut(chunks.len()) {
+        let shift = (zero ^ one).trailing_zeros();
+        *bits = rest
+            .iter()
+            .rfold(0, |bits, &b| (bits << 1) | (((b ^ zero) >> shift) & 1));
+    }
+    bitmask
+}
+
+#[inline]
+pub(crate) fn pack_chunk(chunk: [u8; 8], zero: u8, one: u8) -> (u8, bool) {
+    const LOW_BITS: u64 = 0x0101_0101_0101_0101;
+    let xor = zero ^ one;
+
+    // XORing with `zero` turns valid bytes into either 0 or `zero ^ one`
+    let difference = u64::from_le_bytes(chunk) ^ (u64::from(zero) * LOW_BITS);
+    let ones = (difference >> xor.trailing_zeros()) & LOW_BITS;
+
+    // Multiply the low bits of each byte into a single u8
+    let bits = (ones.wrapping_mul(0x0102_0408_1020_4080) >> 56) as u8;
+    (bits, difference == ones * u64::from(xor))
+}
