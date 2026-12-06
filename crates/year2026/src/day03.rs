@@ -20,11 +20,8 @@ use utils::prelude::*;
 /// ```
 #[derive(Clone, Debug)]
 pub struct Day03 {
-    size: usize,
-    trees: Vec<Vec2<usize>>,
-    row_bits: Vec<[u8; BYTES]>,
-    col_bits: Vec<[u8; BYTES]>,
-    diag_bits: Vec<[u8; BYTES]>,
+    part1: u64,
+    part2: u64,
 }
 
 const MAX_SIZE: usize = 192;
@@ -72,53 +69,38 @@ impl Day03 {
             }
         }
 
-        Ok(Self {
-            size,
-            trees,
-            row_bits,
-            col_bits,
-            diag_bits,
-        })
-    }
-
-    #[must_use]
-    pub fn part1(&self) -> u64 {
-        self.count_squares(0)
-    }
-
-    #[must_use]
-    pub fn part2(&self) -> u64 {
-        self.count_squares(self.size)
-    }
-
-    fn count_squares(&self, max_dy: usize) -> u64 {
-        let mut count = 0;
-        for &a in &self.trees {
-            let (max_right, max_down) = (self.size - 1 - a.x, self.size - 1 - a.y);
-            let (diag, index) = Self::diagonal(self.size, a);
+        let (mut part1, mut part2) = (0, 0);
+        for &a in &trees {
+            let (max_right, max_down) = (size - 1 - a.x, size - 1 - a.y);
+            let (diag, index) = Self::diagonal(size, a);
 
             for dx in (1..=max_right.min(max_down)).step_by(56) {
-                let row_masks = &self.row_bits[a.y..self.size - dx];
-                let col_masks = &self.col_bits[self.size - 1 - a.x..];
-                let diagonal_masks = &self.diag_bits[diag..];
+                let row_masks = &row_bits[a.y..size - dx];
+                let col_masks = &col_bits[size - 1 - a.x..];
+                let diagonal_masks = &diag_bits[diag..];
 
                 // Increasing dy moves B, C and D to the next bitmask in each list
-                for ((row, col), diagonal) in row_masks
+                for (dy, ((row, col), diagonal)) in row_masks
                     .iter()
                     .zip(col_masks)
                     .zip(diagonal_masks)
-                    .take(max_dy + 1)
+                    .enumerate()
                 {
                     let squares = Self::bits_from(row, a.x + dx)
                         & Self::bits_from(col, a.y + dx)
                         & Self::bits_from(diagonal, index + dx);
                     if squares != 0 {
-                        count += u64::from(squares.count_ones());
+                        let count = u64::from(squares.count_ones());
+                        if dy == 0 {
+                            part1 += count;
+                        }
+                        part2 += count;
                     }
                 }
             }
         }
-        count
+
+        Ok(Self { part1, part2 })
     }
 
     // Even diagonals are numbered before odd ones, so each step down and left is the same index
@@ -139,6 +121,16 @@ impl Day03 {
         let index = start / 8;
         let bits = u64::from_le_bytes(bitmask[index..index + 8].try_into().unwrap());
         (bits >> (start % 8)) & ((1 << 56) - 1)
+    }
+
+    #[must_use]
+    pub fn part1(&self) -> u64 {
+        self.part1
+    }
+
+    #[must_use]
+    pub fn part2(&self) -> u64 {
+        self.part2
     }
 }
 
