@@ -1,3 +1,4 @@
+use utils::bit::{BitIterator, pack_bitmask};
 use utils::geometry::Vec2;
 use utils::grid;
 use utils::prelude::*;
@@ -5,7 +6,7 @@ use utils::prelude::*;
 /// Counting rotated squares in a grid.
 ///
 /// The key optimization is that for a tree at A, increasing dx moves B right, C down and D along a
-/// diagonal, so row, column and diagonal bitmasks can check 64 at a time.
+/// diagonal, so row, column and diagonal bitmasks can check 56 at a time.
 ///
 /// For example, with A at (2, 0), dy = 1 and dx from 1 to 3:
 ///
@@ -19,21 +20,20 @@ use utils::prelude::*;
 /// ```
 #[derive(Clone, Debug)]
 pub struct Day03 {
-    rows: usize,
-    cols: usize,
+    size: usize,
     trees: Vec<Vec2<usize>>,
-    row_bits: Vec<[u64; WORDS]>,
-    col_bits: Vec<[u64; WORDS]>,
-    diag_bits: Vec<[u64; WORDS]>,
+    row_bits: Vec<[u8; BYTES]>,
+    col_bits: Vec<[u8; BYTES]>,
+    diag_bits: Vec<[u8; BYTES]>,
 }
 
 const MAX_SIZE: usize = 192;
-const WORDS: usize = MAX_SIZE / 64 + 1;
+const BYTES: usize = (MAX_SIZE + 64) / 8;
 
 impl Day03 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
-        let mut trees = Vec::new();
-        let (rows, cols) = grid::for_each_row(
+        let mut row_bits = Vec::new();
+        let (size, cols) = grid::for_each_row(
             input,
             |b| matches!(b, b'.' | b'#'),
             || "expected '.' or '#'",
@@ -45,35 +45,35 @@ impl Day03 {
                         format!("expected at most {MAX_SIZE} columns"),
                     ));
                 }
-                if row == MAX_SIZE {
-                    return Err(InputError::new(
-                        input,
-                        row_bytes,
-                        format!("expected at most {MAX_SIZE} rows"),
-                    ));
-                }
 
-                for (col, &b) in row_bytes.iter().enumerate() {
-                    if b == b'#' {
-                        trees.push(Vec2::new(col, row));
-                    }
-                }
+                row_bits.push(pack_bitmask(row_bytes, b".#"));
                 Ok(())
             },
         )?;
+        if size != cols {
+            return Err(InputError::new(input, 0, "expected square grid"));
+        }
 
-        let mut row_bits = vec![[0; WORDS]; rows];
-        let mut col_bits = vec![[0; WORDS]; cols];
-        let mut diag_bits = vec![[0; WORDS]; rows + cols - 1];
-        for p in &trees {
-            row_bits[p.y][p.x / 64] |= 1 << (p.x % 64);
-            col_bits[p.x][p.y / 64] |= 1 << (p.y % 64);
-            diag_bits[rows - 1 + p.x - p.y][p.x / 64] |= 1 << (p.x % 64);
+        let mut trees = Vec::new();
+        let mut col_bits = vec![[0; BYTES]; size];
+        let mut diag_bits = vec![[0; BYTES]; 2 * size - 1];
+        for (y, row) in row_bits.iter().enumerate() {
+            for (word, bytes) in row.as_chunks::<8>().0.iter().enumerate() {
+                for (bit, _) in BitIterator::ones(u64::from_le_bytes(*bytes)) {
+                    let p = Vec2::new(64 * word + bit as usize, y);
+                    trees.push(p);
+
+                    // Reverse columns so increasing dy moves to the next column
+                    col_bits[size - 1 - p.x][p.y / 8] |= 1 << (p.y % 8);
+
+                    let (diag, index) = Self::diagonal(size, p);
+                    diag_bits[diag][index / 8] |= 1 << (index % 8);
+                }
+            }
         }
 
         Ok(Self {
-            rows,
-            cols,
+            size,
             trees,
             row_bits,
             col_bits,
@@ -88,22 +88,30 @@ impl Day03 {
 
     #[must_use]
     pub fn part2(&self) -> u64 {
-        self.count_squares(self.rows)
+        self.count_squares(self.size)
     }
 
     fn count_squares(&self, max_dy: usize) -> u64 {
         let mut count = 0;
         for &a in &self.trees {
-            let (max_left, max_right, max_down) = (a.x, self.cols - 1 - a.x, self.rows - 1 - a.y);
-            for dx in (1..=max_right.min(max_down)).step_by(64) {
-                for dy in 0..=max_left.min(max_down - dx).min(max_dy) {
-                    let b = Vec2::new(a.x + dx, a.y + dy);
-                    let c = Vec2::new(a.x - dy, a.y + dx);
-                    let d = Vec2::new(a.x + dx - dy, a.y + dx + dy);
+            let (max_right, max_down) = (self.size - 1 - a.x, self.size - 1 - a.y);
+            let (diag, index) = Self::diagonal(self.size, a);
 
-                    let squares = Self::bits_from(&self.row_bits[b.y], b.x)
-                        & Self::bits_from(&self.col_bits[c.x], c.y)
-                        & Self::bits_from(&self.diag_bits[self.rows - 1 + d.x - d.y], d.x);
+            for dx in (1..=max_right.min(max_down)).step_by(56) {
+                let row_masks = &self.row_bits[a.y..self.size - dx];
+                let col_masks = &self.col_bits[self.size - 1 - a.x..];
+                let diagonal_masks = &self.diag_bits[diag..];
+
+                // Increasing dy moves B, C and D to the next bitmask in each list
+                for ((row, col), diagonal) in row_masks
+                    .iter()
+                    .zip(col_masks)
+                    .zip(diagonal_masks)
+                    .take(max_dy + 1)
+                {
+                    let squares = Self::bits_from(row, a.x + dx)
+                        & Self::bits_from(col, a.y + dx)
+                        & Self::bits_from(diagonal, index + dx);
                     if squares != 0 {
                         count += u64::from(squares.count_ones());
                     }
@@ -113,9 +121,24 @@ impl Day03 {
         count
     }
 
-    fn bits_from(bitmask: &[u64; WORDS], start: usize) -> u64 {
-        let index = start / 64;
-        ((u128::from(bitmask[index + 1]) << 64 | u128::from(bitmask[index])) >> (start % 64)) as u64
+    // Even diagonals are numbered before odd ones, so each step down and left is the same index
+    // in the next diagonal
+    //
+    // diag         index
+    // 2 6 1 5 0    0 0 1 1 2
+    // 7 2 6 1 5    0 1 1 2 2
+    // 3 7 2 6 1    1 1 2 2 3
+    // 8 3 7 2 6    1 2 2 3 3
+    // 4 8 3 7 2    2 2 3 3 4
+    fn diagonal(size: usize, p: Vec2<usize>) -> (usize, usize) {
+        let diag = size - 1 + p.y - p.x;
+        (diag / 2 + diag % 2 * size, p.x.midpoint(p.y))
+    }
+
+    fn bits_from(bitmask: &[u8; BYTES], start: usize) -> u64 {
+        let index = start / 8;
+        let bits = u64::from_le_bytes(bitmask[index..index + 8].try_into().unwrap());
+        (bits >> (start % 8)) & ((1 << 56) - 1)
     }
 }
 
