@@ -69,15 +69,20 @@ impl Day03 {
             }
         }
 
+        let row_masks = Self::masks_at_each_offset(size, &row_bits);
+        let col_masks = Self::masks_at_each_offset(size, &col_bits);
+        let diag_masks = Self::masks_at_each_offset(size, &diag_bits);
+
         let (mut part1, mut part2) = (0, 0);
         for &a in &trees {
             let (max_right, max_down) = (size - 1 - a.x, size - 1 - a.y);
             let (diag, index) = Self::diagonal(size, a);
 
             for dx in (1..=max_right.min(max_down)).step_by(56) {
-                let row_masks = &row_bits[a.y..size - dx];
-                let col_masks = &col_bits[size - 1 - a.x..];
-                let diagonal_masks = &diag_bits[diag..];
+                let (b, c, d) = (a.x + dx, a.y + dx, index + dx);
+                let row_masks = &row_masks[b / 8][a.y..size - dx];
+                let col_masks = &col_masks[c / 8][size - 1 - a.x..];
+                let diagonal_masks = &diag_masks[d / 8][diag..];
 
                 // Increasing dy moves B, C and D to the next bitmask in each list
                 for (dy, ((row, col), diagonal)) in row_masks
@@ -86,16 +91,12 @@ impl Day03 {
                     .zip(diagonal_masks)
                     .enumerate()
                 {
-                    let squares = Self::bits_from(row, a.x + dx)
-                        & Self::bits_from(col, a.y + dx)
-                        & Self::bits_from(diagonal, index + dx);
-                    if squares != 0 {
-                        let count = u64::from(squares.count_ones());
-                        if dy == 0 {
-                            part1 += count;
-                        }
-                        part2 += count;
+                    let squares = (row >> (b % 8)) & (col >> (c % 8)) & (diagonal >> (d % 8));
+                    let count = u64::from((squares & ((1 << 56) - 1)).count_ones());
+                    if dy == 0 {
+                        part1 += count;
                     }
+                    part2 += count;
                 }
             }
         }
@@ -117,10 +118,17 @@ impl Day03 {
         (diag / 2 + diag % 2 * size, p.x.midpoint(p.y))
     }
 
-    fn bits_from(bitmask: &[u8; BYTES], start: usize) -> u64 {
-        let index = start / 8;
-        let bits = u64::from_le_bytes(bitmask[index..index + 8].try_into().unwrap());
-        (bits >> (start % 8)) & ((1 << 56) - 1)
+    // Transpose the bitmasks so each list contains 8 bytes from each bitmask starting at a given
+    // offset, allowing the inner loop to be vectorized
+    fn masks_at_each_offset(size: usize, bitmasks: &[[u8; BYTES]]) -> Vec<Vec<u64>> {
+        (0..size.div_ceil(8))
+            .map(|byte| {
+                bitmasks
+                    .iter()
+                    .map(|bits| u64::from_le_bytes(bits[byte..byte + 8].try_into().unwrap()))
+                    .collect()
+            })
+            .collect()
     }
 
     #[must_use]
