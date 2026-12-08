@@ -46,20 +46,34 @@ impl<'a> Day08<'a> {
     }
 
     fn password(&self, start: u64) -> String {
+        let mut password = vec![0; self.length as usize];
+        self.extract(&mut password, start);
+        String::from_utf8(password).unwrap()
+    }
+
+    fn extract(&self, mut output: &mut [u8], mut index: u64) {
         let seed_len = self.seed.len() as u64;
-        let mut password = String::with_capacity(self.length as usize);
-        for mut index in start..start + u64::from(self.length) {
-            while index >= seed_len {
+        while !output.is_empty() {
+            if index < seed_len {
+                let len = output.len().min((seed_len - index) as usize);
+                let chunk = output.split_off_mut(..len).unwrap();
+                chunk.copy_from_slice(&self.seed[index as usize..][..len]);
+                index += len as u64;
+            } else {
                 // Step n starts at offset n * (n - 1) / 2 after the seed and is copied from
                 // n - 1..=2 * n - 2 reversed
                 let offset = index - seed_len;
                 let step = (8 * offset + 1).isqrt().div_ceil(2);
                 let step_start = step * (step - 1) / 2;
-                index = (2 * step - 2) - (offset - step_start);
+                let source = (2 * step - 2) - (offset - step_start);
+
+                let len = output.len().min((step_start + step - offset) as usize);
+                let chunk = output.split_off_mut(..len).unwrap();
+                self.extract(chunk, source - (len as u64 - 1));
+                chunk.reverse();
+                index += len as u64;
             }
-            password.push(char::from(self.seed[index as usize]));
         }
-        password
     }
 }
 
