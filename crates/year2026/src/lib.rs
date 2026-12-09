@@ -15,4 +15,5 @@ utils::year!(2026 => year2026, ${
     6 => day06::Day06,
     7 => day07::Day07,
     8 => day08::Day08<'_>,
+    9 => day09::Day09,
 });
