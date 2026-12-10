@@ -52,15 +52,16 @@ impl<T, const N: usize> BucketQueue<T, N> {
 
     #[inline]
     pub fn push(&mut self, priority: usize, value: T) {
-        if self.size == 0 {
-            self.current_priority = priority;
-        } else {
-            assert!(
-                priority >= self.current_priority && priority < self.current_priority + N,
-                "priority {priority} out of range {}..{}",
-                self.current_priority,
-                self.current_priority + N,
-            );
+        if !(self.current_priority..self.current_priority + N).contains(&priority) {
+            if self.size == 0 {
+                self.current_priority = priority;
+            } else {
+                panic!(
+                    "priority {priority} out of range {}..{}",
+                    self.current_priority,
+                    self.current_priority + N
+                );
+            }
         }
 
         self.buckets[priority % N].push(value);
