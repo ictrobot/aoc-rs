@@ -131,6 +131,47 @@ pub fn byte_range(range: RangeInclusive<u8>) -> ByteRange {
 }
 
 #[derive(Copy, Clone)]
+pub struct ByteMatching(fn(&u8) -> bool);
+impl<'i> Leaf<'i> for ByteMatching {
+    type Output = u8;
+
+    #[inline(always)]
+    fn parse(&self, input: &'i [u8]) -> LeafResult<'i, Self::Output> {
+        if let [byte, remaining @ ..] = input {
+            if self.0(byte) {
+                Ok((*byte, remaining))
+            } else {
+                Err((ParseError::ExpectedOneOfFn(self.0), input))
+            }
+        } else {
+            Err((ParseError::Expected("byte"), input))
+        }
+    }
+}
+
+/// [`Leaf`] parser that consumes a single byte matching the provided function.
+///
+/// # Examples
+/// ```
+/// # use utils::parser::{self, Leaf};
+/// let parser = parser::byte_matching(u8::is_ascii_alphanumeric);
+/// assert_eq!(
+///     parser.parse(b"a1-"),
+///     Ok((b'a', &b"1-"[..]))
+/// );
+/// assert_eq!(
+///     parser.parse(b"1-"),
+///     Ok((b'1', &b"-"[..]))
+/// );
+/// assert!(parser.parse(b"-").is_err());
+/// ```
+#[inline]
+#[must_use]
+pub fn byte_matching(f: fn(&u8) -> bool) -> ByteMatching {
+    ByteMatching(f)
+}
+
+#[derive(Copy, Clone)]
 pub struct Constant<V: Copy>(pub(super) V);
 impl<'i, V: Copy> Leaf<'i> for Constant<V> {
     type Output = V;

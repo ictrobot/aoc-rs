@@ -22,38 +22,36 @@ const MAX_ROBOTS: usize = 16;
 
 impl Day10 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
-        let blank_line = if input
-            .split_once('\n')
-            .is_some_and(|(first, _)| first.ends_with('\r'))
-        {
-            "\r\n\r\n"
-        } else {
-            "\n\n"
-        };
-
         let mut regions = Vec::new();
         let mut queue = VecDeque::new();
-        for region in input.split(blank_line) {
+        for item in parser::grid(
+            parser::byte_matching(|b| matches!(b, b'.' | b'#' | b'@' | b'S')),
+            0,
+            0,
+        )
+        .with_consumed()
+        .with_eol()
+        .with_eol()
+        .parse_iterator(input)
+        {
+            let ((rows, cols, grid), region) = item?;
+
             let mut robots = ArrayVec::<_, MAX_ROBOTS>::new();
             let mut shelters = ArrayVec::<_, MAX_ROBOTS>::new();
-            let (rows, cols, grid) = grid::parse(
-                region,
-                0,
-                0,
-                |b| b,
-                |b| matches!(b, b'.' | b'#'),
-                |i, b| match b {
-                    b'@' => robots
-                        .push(i)
-                        .map(|()| b)
-                        .map_err(|_| format!("expected at most {MAX_ROBOTS} robots")),
-                    b'S' => shelters
-                        .push(i)
-                        .map(|()| b)
-                        .map_err(|_| format!("expected at most {MAX_ROBOTS} shelters")),
-                    _ => Err("expected '.', '#', '@' or 'S'".to_string()),
-                },
-            )?;
+            for (i, &b) in grid.iter().enumerate() {
+                let result = match b {
+                    b'@' => robots.push(i),
+                    b'S' => shelters.push(i),
+                    _ => continue,
+                };
+                if result.is_err() {
+                    return Err(InputError::new(
+                        input,
+                        region,
+                        format!("expected at most {MAX_ROBOTS} robots and shelters"),
+                    ));
+                }
+            }
 
             if !grid::is_enclosed(rows, cols, &grid, |&b| b == b'#') {
                 return Err(InputError::new(

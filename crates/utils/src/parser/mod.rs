@@ -7,6 +7,7 @@ mod base;
 mod bits;
 mod combinator;
 mod error;
+mod grid;
 mod iterator;
 mod leaf;
 mod macros;
@@ -19,6 +20,7 @@ mod tinystr;
 pub use base::{ErrToken, ParseState, Parser, ParserResult, from_parser_fn};
 pub use bits::{bitmask, bitmask_n};
 pub use error::ParseError;
+pub use grid::grid;
 pub use iterator::{ParserIterator, ParserMatchesIterator};
 pub use leaf::*;
 pub use macros::LiteralPrefix;
@@ -28,7 +30,9 @@ pub use number::{
     number_range, u8, u16, u32, u64, u128,
 };
 pub use one_of::one_of;
-pub use simple::{byte, byte_lut, byte_range, constant, eof, eol, noop, take_while, take_while1};
+pub use simple::{
+    byte, byte_lut, byte_matching, byte_range, constant, eof, eol, noop, take_while, take_while1,
+};
 pub use tinystr::{tinystr, tinystr2, tinystr4, tinystr8};
 
 pub use crate::parser_byte_map as byte_map;

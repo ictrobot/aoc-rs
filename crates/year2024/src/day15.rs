@@ -7,40 +7,27 @@ pub struct Day15<'a> {
     cols: usize,
     grid: Vec<u8>,
     robot: usize,
-    moves: &'a str,
+    moves: &'a [u8],
 }
 
 impl<'a> Day15<'a> {
     pub fn new(input: &'a str, _: InputType) -> Result<Self, InputError> {
-        let Some((grid, moves)) = input
-            .split_once("\n\n")
-            .or_else(|| input.split_once("\r\n\r\n"))
-        else {
-            return Err(InputError::new(input, 0, "expected grid and moves"));
-        };
-
-        let mut robot = None;
-        let (rows, cols, grid) = grid::parse(
-            grid,
+        let ((rows, cols, mut grid), moves) = parser::grid(
+            parser::byte_matching(|b| matches!(b, b'.' | b'#' | b'O' | b'@')),
             0,
             0,
-            |b| b,
-            |b| matches!(b, b'.' | b'#' | b'O'),
-            |i, b| {
-                if b == b'@' && robot.is_none() {
-                    robot = Some(i);
-                    Ok(b'.')
-                } else if b == b'@' {
-                    Err("expected only one robot")
-                } else {
-                    Err("expected '.', '#', 'O' or '@'")
-                }
-            },
-        )?;
+        )
+        .with_eol()
+        .with_eol()
+        .parse_first(input)?;
 
-        let Some(robot) = robot else {
+        let Some(robot) = grid.iter().position(|&b| b == b'@') else {
             return Err(InputError::new(input, 0, "expected a robot"));
         };
+        if grid[robot + 1..].contains(&b'@') {
+            return Err(InputError::new(input, 0, "expected only one robot"));
+        }
+        grid[robot] = b'.';
 
         if !grid::is_enclosed(rows, cols, &grid, |&b| b == b'#') {
             return Err(InputError::new(
@@ -50,7 +37,10 @@ impl<'a> Day15<'a> {
             ));
         }
 
-        if let Some(idx) = moves.find(|b| !matches!(b, '^' | 'v' | '<' | '>' | '\r' | '\n')) {
+        if let Some(idx) = moves
+            .iter()
+            .position(|b| !matches!(b, b'^' | b'v' | b'<' | b'>' | b'\r' | b'\n'))
+        {
             return Err(InputError::new(
                 input,
                 &moves[idx..],
@@ -123,7 +113,7 @@ impl<'a> Day15<'a> {
 
     #[inline]
     fn moves_iterator(&self, cols: usize) -> impl Iterator<Item = isize> + use<'_> {
-        self.moves.bytes().filter_map(move |c| match c {
+        self.moves.iter().copied().filter_map(move |c| match c {
             b'^' => Some(-(cols as isize)),
             b'v' => Some(cols as isize),
             b'<' => Some(-1),

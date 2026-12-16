@@ -20,6 +20,8 @@ pub enum ParseError {
     ExpectedByteRange(u8, u8),
     /// Expected one of $set.
     ExpectedOneOf(AsciiSet),
+    /// Expected one of $set.
+    ExpectedOneOfFn(fn(&u8) -> bool),
     /// Expected one of $bytes.
     ExpectedOneOfBytes(&'static [u8]),
     /// Expected one of $literals.
@@ -93,6 +95,10 @@ impl Display for ParseError {
                 write!(f, "expected exactly {n} characters matching {set}")
             }
             ParseError::ExpectedOneOf(set) => write!(f, "expected one of {set}"),
+            ParseError::ExpectedOneOfFn(set_fn) => {
+                let set = AsciiSet::from(|b| set_fn(&b));
+                write!(f, "expected one of {set}")
+            }
             ParseError::ExpectedOneOfBytes(bytes) => {
                 write_one_of(f, bytes.iter().map(|&b| b as char))
             }
@@ -138,6 +144,9 @@ impl PartialEq for ParseError {
             | (Self::ExpectedExactlyMatches(a1, a2), Self::ExpectedExactlyMatches(b1, b2)) => {
                 a1 == b1 && AsciiSet::from(|b| a2(&b)) == AsciiSet::from(|b| b2(&b))
             }
+            (Self::ExpectedOneOfFn(a), Self::ExpectedOneOfFn(b)) => {
+                AsciiSet::from(|x| a(&x)) == AsciiSet::from(|x| b(&x))
+            }
 
             // Simple equality
             (Self::Expected(a), Self::Expected(b))
@@ -163,6 +172,7 @@ impl PartialEq for ParseError {
                 | Self::ExpectedByte(_)
                 | Self::ExpectedByteRange(_, _)
                 | Self::ExpectedOneOf(_)
+                | Self::ExpectedOneOfFn(_)
                 | Self::ExpectedOneOfBytes(_)
                 | Self::ExpectedOneOfLiterals(_)
                 | Self::ExpectedAtLeastMatches(_, _)

@@ -33,6 +33,9 @@ pub type Grid<T> = (usize, usize, Vec<T>);
 ///
 /// Returns (number of rows, number of columns, data) on success.
 ///
+/// See [`parser::grid`](crate::parser::grid()) if the grid is only part of the input, or items are
+/// wider than one byte.
+///
 /// # Examples
 ///
 /// ```
