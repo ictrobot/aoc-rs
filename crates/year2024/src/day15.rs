@@ -3,23 +3,22 @@ use utils::prelude::*;
 
 /// Moving boxes around a grid.
 #[derive(Clone, Debug)]
-pub struct Day15<'a> {
+pub struct Day15 {
     cols: usize,
     grid: Vec<u8>,
     robot: usize,
-    moves: &'a [u8],
+    moves: Vec<u8>,
 }
 
-impl<'a> Day15<'a> {
-    pub fn new(input: &'a str, _: InputType) -> Result<Self, InputError> {
-        let ((rows, cols, mut grid), moves) = parser::grid(
-            parser::byte_matching(|b| matches!(b, b'.' | b'#' | b'O' | b'@')),
-            0,
-            0,
-        )
-        .with_eol()
-        .with_eol()
-        .parse_first(input)?;
+impl Day15 {
+    pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
+        // The lines of moves are the same length, so parsing them as a grid is ~30% faster
+        let ((rows, cols, mut grid), (_, _, moves)) =
+            parser::grid(parser::byte_one_of(b"#.@O"), 0, 0)
+                .with_eol()
+                .with_eol()
+                .then(parser::grid(parser::byte_one_of(b"^v<>"), 0, 0))
+                .parse_complete(input)?;
 
         let Some(robot) = grid.iter().position(|&b| b == b'@') else {
             return Err(InputError::new(input, 0, "expected a robot"));
@@ -34,17 +33,6 @@ impl<'a> Day15<'a> {
                 input,
                 0,
                 "expected grid to be enclosed by walls",
-            ));
-        }
-
-        if let Some(idx) = moves
-            .iter()
-            .position(|b| !matches!(b, b'^' | b'v' | b'<' | b'>' | b'\r' | b'\n'))
-        {
-            return Err(InputError::new(
-                input,
-                &moves[idx..],
-                "expected ^, v, <, or >",
             ));
         }
 
@@ -113,13 +101,12 @@ impl<'a> Day15<'a> {
 
     #[inline]
     fn moves_iterator(&self, cols: usize) -> impl Iterator<Item = isize> + use<'_> {
-        self.moves.iter().copied().filter_map(move |c| match c {
-            b'^' => Some(-(cols as isize)),
-            b'v' => Some(cols as isize),
-            b'<' => Some(-1),
-            b'>' => Some(1),
-            _ => None,
-        })
+        let mut offsets = [0; 256];
+        offsets[usize::from(b'^')] = -(cols as isize);
+        offsets[usize::from(b'v')] = cols as isize;
+        offsets[usize::from(b'<')] = -1;
+        offsets[usize::from(b'>')] = 1;
+        self.moves.iter().map(move |&c| offsets[usize::from(c)])
     }
 
     #[inline]
@@ -178,7 +165,7 @@ impl<'a> Day15<'a> {
     }
 }
 
-examples!(Day15<'_> -> (u32, u32) [
+examples!(Day15 -> (u32, u32) [
     {file: "day15_example0.txt", part1: 10092, part2: 9021},
     {file: "day15_example1.txt", part1: 2028},
     {file: "day15_example2.txt", part2: 618},

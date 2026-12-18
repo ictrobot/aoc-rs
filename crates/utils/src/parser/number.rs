@@ -1,5 +1,5 @@
 use crate::number::{Integer, SignedInteger, UnsignedInteger};
-use crate::parser::{Leaf, LeafResult, ParseError, Parseable};
+use crate::parser::{Leaf, LeafResult, ParseError, Parseable, all_valid};
 use std::marker::PhantomData;
 use std::ops::RangeInclusive;
 
@@ -233,6 +233,11 @@ impl<'i> Leaf<'i> for Digit {
         } else {
             Err((ParseError::Expected("digit"), input))
         }
+    }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        all_valid(bytes, |b| b.wrapping_sub(b'0') <= 9).then(|| bytes.iter().map(|&b| b - b'0'))
     }
 }
 

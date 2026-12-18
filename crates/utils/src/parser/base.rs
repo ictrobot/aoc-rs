@@ -42,6 +42,19 @@ pub trait Parser<'i>: Sized {
         tail: bool,
     ) -> ParserResult<'i, Self::Output>;
 
+    /// Try to parse the provided bytes if each item is one byte.
+    ///
+    /// This is an optional method which can be used to enable vectorization by checking each byte,
+    /// returning on any invalid bytes without storing the position, then mapping them to items.
+    /// This is used by [`parser::grid`](super::grid()) to parse entire rows at once.
+    ///
+    /// Returns an iterator of the successfully parsed [`Output`](Self::Output) values, or [`None`]
+    /// if any of the bytes are invalid or this parser doesn't consume exactly one byte per item.
+    #[inline(always)]
+    fn try_bytes(&self, _bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        None::<std::iter::Empty<Self::Output>>
+    }
+
     // Provided methods
 
     /// Sequence another parser after this one.

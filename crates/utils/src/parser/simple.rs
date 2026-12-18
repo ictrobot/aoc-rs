@@ -1,4 +1,4 @@
-use crate::parser::{Leaf, LeafResult, ParseError};
+use crate::parser::{Leaf, LeafResult, ParseError, all_valid};
 use std::ops::RangeInclusive;
 
 #[derive(Copy, Clone)]
@@ -13,6 +13,11 @@ impl<'i> Leaf<'i> for Byte {
         } else {
             Err((ParseError::Expected("byte"), input))
         }
+    }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        Some(bytes.iter().copied())
     }
 }
 
@@ -55,6 +60,19 @@ impl<'i, O: Copy> Leaf<'i> for ByteLut<'_, O> {
         } else {
             Err((self.error, input))
         }
+    }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        all_valid(bytes, |b| self.lut[b as usize].is_some()).then(|| {
+            bytes.iter().map(|&b| {
+                let item = self.lut[b as usize];
+                cfg_select! {
+                    feature = "unsafe" => unsafe { item.unwrap_unchecked() },
+                    _ => item.unwrap(),
+                }
+            })
+        })
     }
 }
 
@@ -107,6 +125,12 @@ impl<'i> Leaf<'i> for ByteRange {
             Err((ParseError::Expected("byte"), input))
         }
     }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        all_valid(bytes, |b| b.wrapping_sub(self.min) <= self.max - self.min)
+            .then(|| bytes.iter().copied())
+    }
 }
 
 /// [`Leaf`] parser that consumes a single byte in the supplied range.
@@ -147,6 +171,11 @@ impl<'i> Leaf<'i> for ByteMatching {
             Err((ParseError::Expected("byte"), input))
         }
     }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        all_valid(bytes, |b| self.0(&b)).then(|| bytes.iter().copied())
+    }
 }
 
 /// [`Leaf`] parser that consumes a single byte matching the provided function.
@@ -169,6 +198,62 @@ impl<'i> Leaf<'i> for ByteMatching {
 #[must_use]
 pub fn byte_matching(f: fn(&u8) -> bool) -> ByteMatching {
     ByteMatching(f)
+}
+
+#[derive(Copy, Clone)]
+pub struct ByteOneOf<const N: usize>(&'static [u8; N]);
+impl<const N: usize> ByteOneOf<N> {
+    #[inline(always)]
+    fn valid(self, byte: u8) -> bool {
+        // Every accepted byte is checked to enable vectorization
+        self.0.iter().fold(false, |found, &b| found | (b == byte))
+    }
+}
+impl<'i, const N: usize> Leaf<'i> for ByteOneOf<N> {
+    type Output = u8;
+
+    #[inline(always)]
+    fn parse(&self, input: &'i [u8]) -> LeafResult<'i, Self::Output> {
+        if let [byte, remaining @ ..] = input {
+            if self.valid(*byte) {
+                Ok((*byte, remaining))
+            } else {
+                Err((ParseError::ExpectedOneOfBytes(self.0), input))
+            }
+        } else {
+            Err((ParseError::Expected("byte"), input))
+        }
+    }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        all_valid(bytes, |b| self.valid(b)).then(|| bytes.iter().copied())
+    }
+}
+
+/// [`Leaf`] parser that consumes a single byte matching one of the provided bytes.
+///
+/// This can be faster than `parser::byte_matching(|b| matches!(b, b'.' | b'#'))`, and can enable
+/// more efficient vectorization when used with [`parser::grid`](super::grid()).
+///
+/// # Examples
+/// ```
+/// # use utils::parser::{self, Leaf};
+/// let parser = parser::byte_one_of(b".#");
+/// assert_eq!(
+///     parser.parse(b"#.a"),
+///     Ok((b'#', &b".a"[..]))
+/// );
+/// assert_eq!(
+///     parser.parse(b".a"),
+///     Ok((b'.', &b"a"[..]))
+/// );
+/// assert!(parser.parse(b"a").is_err());
+/// ```
+#[inline]
+#[must_use]
+pub fn byte_one_of<const N: usize>(bytes: &'static [u8; N]) -> ByteOneOf<N> {
+    ByteOneOf(bytes)
 }
 
 #[derive(Copy, Clone)]

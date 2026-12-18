@@ -24,15 +24,11 @@ impl Day10 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
         let mut regions = Vec::new();
         let mut queue = VecDeque::new();
-        for item in parser::grid(
-            parser::byte_matching(|b| matches!(b, b'.' | b'#' | b'@' | b'S')),
-            0,
-            0,
-        )
-        .with_consumed()
-        .with_eol()
-        .with_eol()
-        .parse_iterator(input)
+        for item in parser::grid(parser::byte_one_of(b"#.@S"), 0, 0)
+            .with_consumed()
+            .with_eol()
+            .with_eol()
+            .parse_iterator(input)
         {
             let ((rows, cols, grid), region) = item?;
 

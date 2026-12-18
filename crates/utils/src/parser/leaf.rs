@@ -19,6 +19,14 @@ pub trait Leaf<'i>: Sized {
     /// Returns a tuple of the successfully parsed [`Output`](Self::Output) value and the
     /// remaining bytes, or a tuple containing a [`ParseError`] and the location of the error.
     fn parse(&self, input: &'i [u8]) -> LeafResult<'i, Self::Output>;
+
+    /// Try to parse the provided bytes if each item is one byte.
+    ///
+    /// See [`Parser::try_bytes`].
+    #[inline(always)]
+    fn try_bytes(&self, _bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        None::<std::iter::Empty<Self::Output>>
+    }
 }
 
 impl<'i, L: Leaf<'i>> Parser<'i> for L {
@@ -42,6 +50,11 @@ impl<'i, L: Leaf<'i>> Parser<'i> for L {
             Ok(v) => Ok(v),
             Err((err, remaining)) => Err(state.error(err, remaining)),
         }
+    }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        Leaf::try_bytes(self, bytes)
     }
 }
 
@@ -104,4 +117,10 @@ where
 pub trait Parseable {
     type Parser: for<'i> Leaf<'i, Output = Self>;
     const PARSER: Self::Parser;
+}
+
+#[inline(always)]
+pub(super) fn all_valid(bytes: &[u8], valid: impl Fn(u8) -> bool) -> bool {
+    // Every byte is checked to enable vectorization
+    bytes.iter().fold(true, |all, &b| all & valid(b))
 }

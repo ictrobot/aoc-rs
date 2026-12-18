@@ -46,6 +46,12 @@ impl<'i, P: Parser<'i>, F: Fn(P::Output) -> O, O> Parser<'i> for Map<P, F> {
         let (v, remaining) = self.parser.parse_ctx(input, state, commit, tail)?;
         Ok(((self.map_fn)(v), remaining))
     }
+
+    #[inline(always)]
+    fn try_bytes(&self, bytes: &'i [u8]) -> Option<impl Iterator<Item = Self::Output>> {
+        let items = self.parser.try_bytes(bytes)?;
+        Some(items.map(&self.map_fn))
+    }
 }
 
 #[derive(Copy, Clone)]

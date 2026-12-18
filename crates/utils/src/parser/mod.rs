@@ -31,7 +31,8 @@ pub use number::{
 };
 pub use one_of::one_of;
 pub use simple::{
-    byte, byte_lut, byte_matching, byte_range, constant, eof, eol, noop, take_while, take_while1,
+    byte, byte_lut, byte_matching, byte_one_of, byte_range, constant, eof, eol, noop, take_while,
+    take_while1,
 };
 pub use tinystr::{tinystr, tinystr2, tinystr4, tinystr8};
 

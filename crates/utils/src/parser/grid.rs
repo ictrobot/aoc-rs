@@ -27,6 +27,16 @@ impl<'i, P: Parser<'i, Output = T>, T: Clone> Parser<'i> for GridParser<P, T> {
         let mut input_before_eol = input;
         loop {
             let mut c = 0;
+
+            if rows > 0
+                && let Some((row, remaining)) = input.split_at_checked(cols)
+                && let Some(items) = self.parser.try_bytes(row)
+            {
+                data.extend(items);
+                input = remaining;
+                c = cols;
+            }
+
             let token = loop {
                 let (v, remaining) = match self.parser.parse_ctx(input, state, commit, false) {
                     Ok(v) => v,
@@ -88,6 +98,8 @@ impl<'i, P: Parser<'i, Output = T>, T: Clone> Parser<'i> for GridParser<P, T> {
 /// when the grid is the entire input, and will usually be faster.
 ///
 /// The provided parser must not match `'\r'` or `'\n'`.
+/// Using a parser that implements [`try_bytes`](Parser::try_bytes), such as
+/// [`byte_one_of`](super::byte_one_of), is recommended where possible to enable vectorization.
 ///
 /// Returns (number of rows, number of columns, data) on success.
 ///
