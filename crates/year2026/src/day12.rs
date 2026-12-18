@@ -17,8 +17,11 @@ pub struct Day12 {
 struct Room {
     name: u8,
     recursive_grid: Vec<u8>,
-    mundane_distances: [[u64; 4]; 4],
+    mundane_distances: Matrix<u64>,
 }
+
+// matrix[from side][to side]
+type Matrix<T> = [[T; 4]; 4];
 
 impl Day12 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
@@ -101,22 +104,29 @@ impl Day12 {
 
     #[must_use]
     pub fn part1(&self) -> u64 {
-        let mut stack = Vec::new();
         let mut dist_matrices = self
             .rooms
             .iter()
             .map(|r| r.mundane_distances)
             .collect::<Vec<_>>();
+        let mut routes = self.routes(&dist_matrices);
 
-        for _ in 0..9 {
-            dist_matrices = self
-                .rooms
+        for _ in 0..8 {
+            let next = routes
                 .iter()
-                .map(|room| self.expand(&room.recursive_grid, &dist_matrices, &mut stack))
-                .collect();
+                .map(|routes| Self::expand(routes, &dist_matrices))
+                .collect::<Vec<_>>();
+
+            if !Self::same_connected(&dist_matrices, &next) {
+                // Recalculate possible routes if the connection between rooms has changed
+                routes = self.routes(&next);
+            }
+
+            dist_matrices = next;
         }
 
-        let steps = dist_matrices[self.start][Direction::Left as usize][Direction::Right as usize];
+        let dist_matrix = Self::expand(&routes[self.start], &dist_matrices);
+        let steps = dist_matrix[Direction::Left as usize][Direction::Right as usize];
         assert_ne!(steps, u64::MAX, "no solution found");
         steps
     }
@@ -126,42 +136,88 @@ impl Day12 {
         "🎄"
     }
 
-    fn expand(
-        &self,
-        grid: &[u8],
-        dist_matrices: &[[[u64; 4]; 4]],
-        stack: &mut Vec<(usize, usize, u64)>,
-    ) -> [[u64; 4]; 4] {
+    fn routes(&self, dist_matrices: &[Matrix<u64>]) -> Vec<Matrix<Vec<[u8; 3]>>> {
         let cols = self.cols;
         let offsets = [-(cols as isize), 1, cols as isize, -1];
         let doorways = Self::doorways(cols);
 
-        // Only searching from 3 doorways is ~25% faster
-        let mut dist_matrix = [[u64::MAX; 4]; 4];
-        for (from, &start) in doorways.iter().enumerate().take(3) {
-            stack.push((start, from, 0));
+        let mut stack = Vec::new();
+        let mut previous = vec![[(0, 0); 4]; cols * cols];
+        let mut room_routes = Vec::with_capacity(self.rooms.len());
+        for room in &self.rooms {
+            let grid = room.recursive_grid.as_slice();
 
-            while let Some((index, side, steps)) = stack.pop() {
-                let room_distances = &dist_matrices[usize::from(grid[index])][side];
-                for (d, &distance) in room_distances.iter().enumerate() {
-                    if d == side || distance == u64::MAX {
-                        continue;
+            let mut routes: Matrix<Vec<[u8; 3]>> = Matrix::default();
+            for (from, &start) in doorways.iter().enumerate().take(3) {
+                stack.push((start, from));
+
+                while let Some((index, side)) = stack.pop() {
+                    let room = grid[index];
+                    let room_distances = &dist_matrices[usize::from(room)][side];
+                    for (d, &distance) in room_distances.iter().enumerate() {
+                        if d == side || distance == u64::MAX {
+                            continue;
+                        }
+
+                        if index == doorways[d] {
+                            // Find the route back to the start
+                            let route = &mut routes[from][d];
+                            route.push([room, side as u8, d as u8]);
+
+                            let (mut index, mut side) = (index, side);
+                            while (index, side) != (start, from) {
+                                let (previous_index, previous_side) = previous[index][side];
+                                route.push([
+                                    grid[previous_index],
+                                    previous_side as u8,
+                                    (side ^ 2) as u8,
+                                ]);
+                                (index, side) = (previous_index, previous_side);
+                            }
+                        }
+
+                        let next = index.wrapping_add_signed(offsets[d]);
+                        previous[next][d ^ 2] = (index, side);
+                        stack.push((next, d ^ 2));
                     }
-
-                    if index == doorways[d] {
-                        dist_matrix[from][d] = steps + distance;
-                        dist_matrix[d][from] = steps + distance;
-                    }
-
-                    let next = index.wrapping_add_signed(offsets[d]);
-                    stack.push((next, d ^ 2, steps + distance + 1));
                 }
+            }
+            room_routes.push(routes);
+        }
+        room_routes
+    }
+
+    fn expand(routes: &Matrix<Vec<[u8; 3]>>, dist_matrices: &[Matrix<u64>]) -> Matrix<u64> {
+        let mut dist_matrix = [[u64::MAX; 4]; 4];
+        for from in 0..3 {
+            for (to, route) in routes[from].iter().enumerate().skip(from + 1) {
+                if route.is_empty() {
+                    continue;
+                }
+
+                let distance = route
+                    .iter()
+                    .map(|&[room, entered, left]| {
+                        dist_matrices[usize::from(room)][usize::from(entered)][usize::from(left)]
+                    })
+                    .sum::<u64>()
+                    + (route.len() as u64 - 1);
+                dist_matrix[from][to] = distance;
+                dist_matrix[to][from] = distance;
             }
         }
         dist_matrix
     }
 
-    fn mundane_distances(maze: &[bool], cols: usize) -> Result<[[u64; 4]; 4], &'static str> {
+    fn same_connected(a: &[Matrix<u64>], b: &[Matrix<u64>]) -> bool {
+        a.iter()
+            .flatten()
+            .flatten()
+            .zip(b.iter().flatten().flatten())
+            .all(|(&a, &b)| (a != u64::MAX) == (b != u64::MAX))
+    }
+
+    fn mundane_distances(maze: &[bool], cols: usize) -> Result<Matrix<u64>, &'static str> {
         let doorways = Self::doorways(cols);
 
         for i in 1..=cols - 2 {
@@ -195,7 +251,7 @@ impl Day12 {
                 }
             }
 
-            for (to, &end) in doorways.iter().enumerate() {
+            for (to, &end) in doorways.iter().enumerate().skip(from + 1) {
                 dist_matrix[from][to] = distances[end];
                 dist_matrix[to][from] = distances[end];
             }
