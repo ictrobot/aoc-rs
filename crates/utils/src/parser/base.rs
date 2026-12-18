@@ -523,7 +523,7 @@ pub trait Parser<'i>: Sized {
 
     /// Apply this parser repeatedly until the provided input is fully consumed.
     ///
-    /// Equivalent to `parser.repeat(parser::noop(), 0).parse_complete(input)`.
+    /// Equivalent to `parser.repeat(parser::noop(), 1).parse_complete(input)`.
     ///
     /// # Examples
     /// ```
@@ -543,6 +543,12 @@ pub trait Parser<'i>: Sized {
     /// ```
     #[inline]
     fn parse_all(&self, input: &'i str) -> Result<Vec<Self::Output>, InputError> {
+        if !input.is_empty()
+            && let Some(items) = self.try_bytes(input.as_bytes())
+        {
+            return Ok(items.collect());
+        }
+
         ParserRef(self)
             .repeat(Constant(()), 1)
             .parse_complete(input)

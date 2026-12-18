@@ -2,41 +2,37 @@ use utils::prelude::*;
 
 /// Adding matching digits.
 #[derive(Clone, Debug)]
-pub struct Day01<'a> {
-    input: &'a [u8],
+pub struct Day01 {
+    digits: Vec<u8>,
 }
 
-impl<'a> Day01<'a> {
-    pub fn new(input: &'a str, _: InputType) -> Result<Self, InputError> {
-        if let Some(b) = input.bytes().find(|b| !b.is_ascii_digit()) {
-            Err(InputError::new(input, b as char, "expected digit"))
-        } else {
-            Ok(Self {
-                input: input.as_bytes(),
-            })
-        }
+impl Day01 {
+    pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
+        Ok(Self {
+            digits: parser::digit().parse_all(input)?,
+        })
     }
 
     #[must_use]
     pub fn part1(&self) -> u32 {
-        self.input
+        self.digits
             .iter()
-            .zip(self.input.iter().cycle().skip(1))
-            .map(|(&a, &b)| if a == b { u32::from(a - b'0') } else { 0 })
+            .zip(self.digits.iter().cycle().skip(1))
+            .map(|(&a, &b)| if a == b { u32::from(a) } else { 0 })
             .sum()
     }
 
     #[must_use]
     pub fn part2(&self) -> u32 {
-        self.input
+        self.digits
             .iter()
-            .zip(self.input.iter().cycle().skip(self.input.len() / 2))
-            .map(|(&a, &b)| if a == b { u32::from(a - b'0') } else { 0 })
+            .zip(self.digits.iter().cycle().skip(self.digits.len() / 2))
+            .map(|(&a, &b)| if a == b { u32::from(a) } else { 0 })
             .sum()
     }
 }
 
-examples!(Day01<'_> -> (u32, u32) [
+examples!(Day01 -> (u32, u32) [
     {input: "1122", part1: 3},
     {input: "1111", part1: 4},
     {input: "1234", part1: 0},

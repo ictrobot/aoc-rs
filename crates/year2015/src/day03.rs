@@ -11,16 +11,13 @@ pub struct Day03 {
 impl Day03 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
         Ok(Self {
-            directions: input
-                .chars()
-                .map(|c| match c {
-                    '^' => Ok(Vec2::UP),
-                    '>' => Ok(Vec2::RIGHT),
-                    'v' => Ok(Vec2::DOWN),
-                    '<' => Ok(Vec2::LEFT),
-                    _ => Err(InputError::new(input, c, "expected one of ^>v<")),
-                })
-                .collect::<Result<Vec<Vec2<i32>>, InputError>>()?,
+            directions: parser::byte_map!(
+                b'^' => Vec2::UP,
+                b'>' => Vec2::RIGHT,
+                b'v' => Vec2::DOWN,
+                b'<' => Vec2::LEFT,
+            )
+            .parse_all(input)?,
         })
     }
 

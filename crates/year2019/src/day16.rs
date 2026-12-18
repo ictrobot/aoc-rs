@@ -52,10 +52,8 @@ const BINOMIAL_MOD5_PERIOD: usize = 125;
 
 impl Day16 {
     pub fn new(input: &str, _: InputType) -> Result<Self, InputError> {
-        if let Some(index) = input.bytes().position(|b| !b.is_ascii_digit()) {
-            return Err(InputError::new(input, index, "expected digit"));
-        }
-        if input.len() < 8 {
+        let digits = parser::digit().parse_all(input)?;
+        if digits.len() < 8 {
             return Err(InputError::new(
                 input,
                 input.len(),
@@ -63,7 +61,6 @@ impl Day16 {
             ));
         }
 
-        let digits = input.bytes().map(|b| b - b'0').collect::<Vec<_>>();
         let offset = digits[..7]
             .iter()
             .fold(0usize, |acc, &digit| 10 * acc + digit as usize);
