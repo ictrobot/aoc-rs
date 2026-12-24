@@ -95,10 +95,10 @@ impl Day24 {
 
                 let [ones, twos, fours, _] = bitwise_count8(&[
                     above,
-                    (above >> 1) | (top_right << 63),
-                    (middle << 1) | (left >> 63),
-                    (middle >> 1) | (right << 63),
-                    (below << 1) | (bottom_left >> 63),
+                    top_right.funnel_shr(above, 1),
+                    middle.funnel_shl(left, 1),
+                    right.funnel_shr(middle, 1),
+                    below.funnel_shl(bottom_left, 1),
                     below,
                     0,
                     0,

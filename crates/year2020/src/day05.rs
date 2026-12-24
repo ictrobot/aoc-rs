@@ -157,9 +157,8 @@ impl Day05 {
             .array_windows()
             .enumerate()
             .find_map(|(index, &[previous, current, next])| {
-                let missing = !current
-                    & ((current << 1) | (previous >> 63))
-                    & ((current >> 1) | (next << 63));
+                let missing =
+                    !current & current.funnel_shl(previous, 1) & next.funnel_shr(current, 1);
                 (missing != 0).then_some(index as u16 * 64 + missing.trailing_zeros() as u16)
             })
             .expect("no solution found")
