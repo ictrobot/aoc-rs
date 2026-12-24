@@ -6,6 +6,9 @@ use utils::prelude::*;
 use utils::queue::BucketQueue;
 
 /// Finding the shortest sequence of moves for multiple mazes at once.
+///
+/// The key optimization is to precompute the minimum number of moves needed by each pair of robots.
+/// The maximum across all pairs gives a lower bound for A*.
 #[derive(Clone, Debug)]
 pub struct Day10 {
     regions: Vec<Region>,
@@ -95,9 +98,14 @@ impl Day10 {
                     }
 
                     for next in [index - 1, index + 1, index - cols, index + cols] {
-                        if grid[next] != b'#' && dist[next] == u32::MAX {
+                        if grid[next] == b'#' {
+                            continue;
+                        }
+                        if dist[next] == u32::MAX {
                             queue.push_back((next, steps + 1));
                             dist[next] = steps + 1;
+                        } else if dist[next] > steps {
+                            return Err(InputError::new(input, region, "expected no loops"));
                         }
                     }
                 }
@@ -142,21 +150,36 @@ impl Day10 {
 
 impl Region {
     fn min_instructions(&self) -> u32 {
+        let (grid_node_ids, node_count, dist_matrix) = self.build_dist_matrix();
+
+        let remaining = |state: &[u16; MAX_ROBOTS]| {
+            let mut max = 0;
+            for (i, &a) in state[..self.robots.len()].iter().enumerate() {
+                max = max.max(self.dist[a as usize]);
+
+                let node = grid_node_ids[a as usize];
+                for &b in &state[..i] {
+                    max = max.max(dist_matrix[node * node_count + grid_node_ids[b as usize]]);
+                }
+            }
+            max
+        };
+
         let mut start = [0u16; MAX_ROBOTS];
         for (position, &robot) in start.iter_mut().zip(&self.robots) {
             *position = robot as u16;
         }
 
         let mut queue = BucketQueue::<_, 3>::new();
-        let mut best = FastMap::with_capacity(131_072);
-        queue.push(self.remaining(&start) as usize, (start, 0));
+        let mut best = FastMap::new();
+        queue.push(remaining(&start) as usize, (start, 0));
         best.insert(start, 0);
 
-        while let Some((state, moves)) = queue.pop() {
+        while let Some((score, (state, moves))) = queue.pop_entry() {
             if best[&state] < moves {
                 continue;
             }
-            if self.remaining(&state) == 0 {
+            if remaining(&state) == 0 {
                 return moves;
             }
 
@@ -172,13 +195,19 @@ impl Region {
                     continue;
                 }
 
+                let next_remaining = remaining(&next);
+                if next_remaining == u32::MAX {
+                    continue;
+                }
+
                 let entry = best.entry(next).or_insert(u32::MAX);
                 if moves + 1 < *entry {
                     *entry = moves + 1;
-                    queue.push(
-                        (moves + 1 + self.remaining(&next)) as usize,
-                        (next, moves + 1),
-                    );
+
+                    // Limiting next_score to score..=score+2 still gives a lower bound and means
+                    // a bucket queue can be used
+                    let next_score = (moves + 1 + next_remaining) as usize;
+                    queue.push(next_score.min(score + 2), (next, moves + 1));
                 }
             }
         }
@@ -186,13 +215,99 @@ impl Region {
         panic!("no solution found")
     }
 
-    #[inline]
-    fn remaining(&self, state: &[u16; MAX_ROBOTS]) -> u32 {
-        state[..self.robots.len()]
-            .iter()
-            .map(|&index| self.dist[index as usize])
-            .max()
-            .unwrap()
+    fn build_dist_matrix(&self) -> (Vec<usize>, usize, Vec<u32>) {
+        let offsets = [-(self.cols as isize), 1, self.cols as isize, -1];
+
+        // Each maze has one valid path from the robot to the shelter. Merge branches off the path
+        // into one node per path position.
+        let mut grid_node_ids = vec![usize::MAX; self.dist.len()];
+        let mut branch_nodes = Vec::new();
+        let mut shelters = Vec::with_capacity(self.robots.len());
+        let mut stack = Vec::new();
+        for &robot in &self.robots {
+            let shelter = branch_nodes.len();
+            shelters.push(shelter);
+            branch_nodes.resize(shelter + self.dist[robot] as usize + 1, usize::MAX);
+
+            let mut index = robot;
+            'path: loop {
+                grid_node_ids[index] = shelter + self.dist[index] as usize;
+                stack.push(index);
+                if self.dist[index] == 0 {
+                    break;
+                }
+
+                for offset in offsets {
+                    let next = index.wrapping_add_signed(offset);
+                    if self.dist[next] < self.dist[index] {
+                        index = next;
+                        continue 'path;
+                    }
+                }
+                unreachable!("bfs succeeded, so there must be a path");
+            }
+
+            while let Some(index) = stack.pop() {
+                for offset in offsets {
+                    let next = index.wrapping_add_signed(offset);
+                    if self.dist[next] != u32::MAX && grid_node_ids[next] == usize::MAX {
+                        let node = grid_node_ids[index];
+                        if branch_nodes[node] == usize::MAX {
+                            branch_nodes[node] = branch_nodes.len();
+                            branch_nodes.push(branch_nodes.len());
+                        }
+
+                        grid_node_ids[next] = branch_nodes[node];
+                        stack.push(next);
+                    }
+                }
+            }
+        }
+        let node_count = branch_nodes.len();
+
+        // Each node can be reached from at most itself and one other node per direction
+        // previous[node][direction] = nodes a robot can move from
+        let mut previous: Vec<[ArrayVec<usize, 2>; 4]> = vec![Default::default(); node_count];
+        for (index, &node) in grid_node_ids.iter().enumerate() {
+            if node == usize::MAX {
+                continue;
+            }
+
+            for (d, &offset) in offsets.iter().enumerate() {
+                let mut next = index.wrapping_add_signed(offset);
+                if self.dist[next] == u32::MAX {
+                    next = index;
+                }
+
+                if !previous[grid_node_ids[next]][d].contains(&node) {
+                    previous[grid_node_ids[next]][d].push(node).unwrap();
+                }
+            }
+        }
+
+        // Reverse BFS from each pair of shelters
+        let mut dist_matrix = vec![u32::MAX; node_count * node_count];
+        let mut queue = VecDeque::new();
+        for (i, &a) in shelters.iter().enumerate() {
+            for &b in &shelters[..i] {
+                dist_matrix[a * node_count + b] = 0;
+                queue.push_back((a, b, 0));
+            }
+        }
+        while let Some((a, b, moves)) = queue.pop_front() {
+            for d in 0..4 {
+                for &next_a in &previous[a][d] {
+                    for &next_b in &previous[b][d] {
+                        if dist_matrix[next_a * node_count + next_b] == u32::MAX {
+                            queue.push_back((next_a, next_b, moves + 1));
+                            dist_matrix[next_a * node_count + next_b] = moves + 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        (grid_node_ids, node_count, dist_matrix)
     }
 }
 
