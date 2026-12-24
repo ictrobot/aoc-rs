@@ -171,7 +171,7 @@ impl Region {
         }
 
         let mut queue = BucketQueue::<_, 3>::new();
-        let mut best = FastMap::new();
+        let mut best = FastMap::with_capacity(4096);
         queue.push(remaining(&start) as usize, (start, 0));
         best.insert(start, 0);
 
@@ -267,7 +267,7 @@ impl Region {
 
         // Each node can be reached from at most itself and one other node per direction
         // previous[node][direction] = nodes a robot can move from
-        let mut previous: Vec<[ArrayVec<usize, 2>; 4]> = vec![Default::default(); node_count];
+        let mut previous: Vec<[ArrayVec<u16, 2>; 4]> = vec![Default::default(); node_count];
         for (index, &node) in grid_node_ids.iter().enumerate() {
             if node == usize::MAX {
                 continue;
@@ -279,29 +279,37 @@ impl Region {
                     next = index;
                 }
 
-                if !previous[grid_node_ids[next]][d].contains(&node) {
-                    previous[grid_node_ids[next]][d].push(node).unwrap();
+                if !previous[grid_node_ids[next]][d].contains(&(node as u16)) {
+                    previous[grid_node_ids[next]][d].push(node as u16).unwrap();
                 }
             }
         }
 
         // Reverse BFS from each pair of shelters
         let mut dist_matrix = vec![u32::MAX; node_count * node_count];
-        let mut queue = VecDeque::new();
+        let mut queue = vec![(0, 0); dist_matrix.len() / 2 + 1];
+        let (mut head, mut tail) = (0, 0);
         for (i, &a) in shelters.iter().enumerate() {
             for &b in &shelters[..i] {
                 dist_matrix[a * node_count + b] = 0;
-                queue.push_back((a, b, 0));
+                queue[tail] = (a as u16, b as u16);
+                tail += 1;
             }
         }
-        while let Some((a, b, moves)) = queue.pop_front() {
+        while head < tail {
+            let (a, b) = queue[head];
+            head += 1;
+
+            let moves = dist_matrix[a as usize * node_count + b as usize] + 1;
             for d in 0..4 {
-                for &next_a in &previous[a][d] {
-                    for &next_b in &previous[b][d] {
-                        if dist_matrix[next_a * node_count + next_b] == u32::MAX {
-                            queue.push_back((next_a, next_b, moves + 1));
-                            dist_matrix[next_a * node_count + next_b] = moves + 1;
-                        }
+                for &next_a in &previous[a as usize][d] {
+                    for &next_b in &previous[b as usize][d] {
+                        let next = next_a as usize * node_count + next_b as usize;
+
+                        // Write the pair then advance the tail only if it is new
+                        queue[tail] = (next_a, next_b);
+                        tail += usize::from(dist_matrix[next] == u32::MAX);
+                        dist_matrix[next] = dist_matrix[next].min(moves);
                     }
                 }
             }
