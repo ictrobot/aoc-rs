@@ -373,14 +373,6 @@ macro_rules! multiversion {
         $(#[$m])* $v const $n: $ty = $e;
         $crate::multiversion!{@enable $t $($tail)*}
     };
-    // Replace #[inline(always)] which is incompatible with target_feature with normal #[inline]
-    (@enable $t:meta
-        #[inline(always)] $($tail:tt)*
-    ) => {
-        $crate::multiversion!{@enable $t
-            #[inline] $($tail)*
-        }
-    };
     (@enable $t:meta
         $(#[$m:meta])* $v:vis fn $($tail:tt)*
     ) => {
